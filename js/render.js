@@ -1,0 +1,89 @@
+// Weergave van opgaven in examenstijl (scherm). De Word-export staat in export.js.
+(function () {
+  const C = window.TM_CONFIG;
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+      .replace(/&lt;(\/?)(sup|sub)&gt;/g, '<$1$2>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  }
+
+  function bucketVan(opgave, bank) { return (opgave.data && opgave.data.figuren_bucket) || C.buckets[bank]; }
+  function figuurPad(rel) { return String(rel || '').replace(/^figuren\//, ''); }
+  function figuurUrl(opgave, bank, rel) { return rel ? TM_DB.figuurUrl(bucketVan(opgave, bank), figuurPad(rel)) : null; }
+
+  // nummers: vraag-nr in opgave -> doorlopend nr in toets
+  function hernummer(tekst, map) {
+    if (!map) return tekst;
+    return String(tekst || '').replace(/\b(vraag|vragen)\s+(\d+)/gi, (m, w, n) => map[n] ? `${w} ${map[n]}` : m);
+  }
+
+  function tabelHtml(b) {
+    const kop = (b.kop || []).some(k => String(k).trim()) ? `<tr>${b.kop.map(k => `<th>${esc(k)}</th>`).join('')}</tr>` : '';
+    const rijen = (b.rijen || []).map(r => `<tr>${r.map((c, i) => `<td class="${i && /^[-−+]?[\d.,%€ ]+$/.test(c) ? 'num' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('');
+    return `<table class="bron-tabel">${kop}${rijen}</table>`;
+  }
+
+  function bronHtml(b, opgave, bank, label, map) {
+    const titel = b.uitwerkbijlage ? hernummer(b.titel || 'Uitwerkbijlage', map) : (b.titel || '');
+    let inhoud;
+    if (b.type === 'tabel') inhoud = tabelHtml(b);
+    else {
+      const url = figuurUrl(opgave, bank, b.afbeelding);
+      inhoud = url ? `<img class="bron-fig" src="${url}" alt="${esc(titel || label)}" loading="lazy" style="max-width:${Math.min(b.breedte || 560, 560)}px">`
+                   : `<div class="fig-ontbreekt">Figuur ontbreekt nog${b.opmerking ? ' — ' + esc(b.opmerking) : ''}</div>`;
+    }
+    return `<div class="bron${b.uitwerkbijlage ? ' bijlage' : ''}"><div class="bron-kop"><b>${b.uitwerkbijlage ? '' : label}</b> ${esc(titel)}</div>${inhoud}</div>`;
+  }
+
+  /**
+   * opts: { bank, nrStart=1, opgaveNr, tax='geen', weggelaten=[], antwoord=false, meta=false, teller={tabel,figuur}, bijlageApart=false }
+   * geeft { html, bijlage, antwoord, nrEind, nummers }
+   */
+  function opgave(o, opts = {}) {
+    const d = o.data || o;
+    const bank = opts.bank || 'toets';
+    const weg = new Set(opts.weggelaten || []);
+    const teller = opts.teller || { tabel: 0, figuur: 0 };
+    let nr = opts.nrStart || 1;
+    const map = {};
+    d.vragen.forEach(v => { if (!weg.has(v.nr)) map[v.nr] = nr++; });
+    const nrEind = nr;
+
+    const kop = `<h3 class="opg-kop">Opgave${opts.opgaveNr ? ' ' + opts.opgaveNr : ''} <i>${esc(o.titel || d.titel)}</i></h3>`;
+    const ctx = (d.context || []).map(c => `<p class="ctx">${esc(hernummer(c, map))}</p>`).join('');
+    let bronnen = '', bijlage = '';
+    (d.bronnen || []).forEach(b => {
+      if (b.uitwerkbijlage) {
+        const h = bronHtml(b, o, bank, '', map);
+        if (opts.bijlageApart) bijlage += h; else bronnen += h;
+      } else {
+        const soort = b.type === 'tabel' ? 'tabel' : 'figuur';
+        teller[soort] = (teller[soort] || 0) + 1;
+        bronnen += bronHtml(b, o, bank, (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort], map);
+      }
+    });
+    const vragen = d.vragen.filter(v => !weg.has(v.nr)).map(v => {
+      const tax = opts.tax === 'RTTI' ? ` (${v.rtti})` : opts.tax === 'OBIT' ? ` (${v.obit})` : '';
+      const meta = opts.meta ? `<div class="vraag-meta">RTTI ${esc(v.rtti)} · OBIT ${esc(v.obit)} · ${(v.leerdoelen || []).map(esc).join(', ')}</div>` : '';
+      return `${v.tussentekst ? `<p class="ctx">${esc(hernummer(v.tussentekst, map))}</p>` : ''}
+        <div class="vraag"><span class="vp">${v.punten}p${tax}</span><span class="vnr">${map[v.nr]}</span>
+        <div class="vtekst">${esc(hernummer(v.tekst, map))}${meta}</div></div>`;
+    }).join('');
+
+    let antwoord = '';
+    if (opts.antwoord !== false) {
+      antwoord = d.vragen.filter(v => !weg.has(v.nr)).map(v => {
+        const am = v.antwoordmodel || {};
+        const figs = (am.figuren || []).map(f => { const u = figuurUrl(o, bank, f.afbeelding); return u ? `<img class="bron-fig" src="${u}" loading="lazy" style="max-width:${Math.min(f.breedte || 480, 480)}px">` : ''; }).join('');
+        return `<div class="am-vraag"><div class="am-kop"><b>${map[v.nr]}</b> &nbsp;maximumscore ${v.punten}</div>
+          ${am.voorbeeld ? `<p class="am-vb">${esc(hernummer(am.voorbeeld, map))}</p>` : ''}
+          <ul class="am-stappen">${(am.stappen || []).map(s => `<li><span>${esc(hernummer(s.tekst, map))}</span><b>${s.p}</b></li>`).join('')}</ul>
+          ${figs}${am.opmerking ? `<p class="am-opm">Opmerking voor de docent: ${esc(hernummer(am.opmerking, map))}</p>` : ''}</div>`;
+      }).join('');
+    }
+    return { html: `<section class="opgave">${kop}${ctx}${bronnen}${vragen}</section>`, bijlage, antwoord, nrEind, nummers: map };
+  }
+
+  window.TM_RENDER = { esc, opgave, figuurUrl, figuurPad, bucketVan, hernummer };
+})();

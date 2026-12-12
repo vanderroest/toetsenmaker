@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Toetsenmaker</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+  <nav class="zijbalk">
+    <div class="merk">Toetsenmaker<small>economie · bedrijfseconomie</small></div>
+    <a href="#/toetsen/toets" data-nav="toetsen/toets"><span class="stip" style="background:var(--toets)"></span>Toetsen</a>
+    <a href="#/toetsen/proef" data-nav="toetsen/proef"><span class="stip" style="background:var(--proef)"></span>Proeftoetsen</a>
+    <div class="sep"></div>
+    <a href="#/bank/toets" data-nav="bank/toets"><span class="stip" style="background:var(--toets)"></span>Vraagbank toets</a>
+    <a href="#/bank/proef" data-nav="bank/proef"><span class="stip" style="background:var(--proef)"></span>Vraagbank proef</a>
+    <div class="sep"></div>
+    <a href="#/leerdoelen" data-nav="leerdoelen">Leerdoelen en lesbrieven</a>
+    <a href="#/archief" data-nav="archief">Archief</a>
+    <a href="#/beheer" data-nav="beheer">Beheer</a>
+    <div class="wie" id="wie"></div>
+  </nav>
+  <main class="hoofd" id="hoofd"><div class="inhoud">Laden…</div></main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="vendor/docx.iife.js"></script>
+<script src="js/config.js"></script>
+<script src="js/db.js"></script>
+<script src="js/render.js"></script>
+<script src="js/export.js"></script>
+<script src="js/import.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+// Word-export in examenstijl: toets, uitwerkbijlage, antwoordmodel en toetsmatrijs.
+(function () {
+  const D = window.docx;
+  const R = window.TM_RENDER;
+  const F = 'Arial';
+  const W = 9638; // tekstbreedte A4 met marges van 2 cm (twips)
+
+  function runs(tekst, o = {}) {
+    const uit = [];
+    String(tekst ?? '').split(/(<sup>.*?<\/sup>|<sub>.*?<\/sub>|\*[^*\n]+\*)/).forEach(deel => {
+      if (!deel) return;
+      let m;
+      if ((m = deel.match(/^<sup>(.*)<\/sup>$/))) uit.push(new D.TextRun({ text: m[1], font: F, size: o.size || 21, superScript: true }));
+      else if ((m = deel.match(/^<sub>(.*)<\/sub>$/))) uit.push(new D.TextRun({ text: m[1], font: F, size: o.size || 21, subScript: true }));
+      else if ((m = deel.match(/^\*(.*)\*$/))) uit.push(new D.TextRun({ text: m[1], font: F, size: o.size || 21, italics: true, bold: o.bold }));
+      else uit.push(new D.TextRun({ text: deel, font: F, size: o.size || 21, bold: o.bold, italics: o.italics, color: o.color }));
+    });
+    return uit;
+  }
+  const P = (tekst, o = {}) => new D.Paragraph({
+    children: Array.isArray(tekst) ? tekst : runs(tekst, o),
+    spacing: { after: o.after ?? 100, before: o.before ?? 0 }, indent: o.indent, alignment: o.align,
+    keepNext: o.keepNext, pageBreakBefore: o.pageBreak, tabStops: o.tabStops, border: o.border
+  });
+
+  const dun = { style: D.BorderStyle.SINGLE, size: 4, color: '000000' };
+  const randen = { top: dun, bottom: dun, left: dun, right: dun };
+
+  function tabel(b) {
+    const kolommen = Math.max(...[b.kop || [], ...(b.rijen || [])].map(r => r.length), 1);
+    const eerste = kolommen > 1 ? Math.round(W * 0.4) : W;
+    const rest = kolommen > 1 ? Math.floor((W - eerste) / (kolommen - 1)) : 0;
+    const breedtes = b.breedtes || Array.from({ length: kolommen }, (_, i) => i ? rest : eerste);
+    const cel = (t, i, kop) => new D.TableCell({
+      width: { size: breedtes[i], type: D.WidthType.DXA }, borders: randen,
+      shading: kop ? { type: D.ShadingType.CLEAR, fill: 'EDEDED', color: 'auto' } : undefined,
+      margins: { top: 40, bottom: 40, left: 80, right: 80 },
+      children: [P(String(t ?? ''), { size: 19, bold: kop, after: 0, align: i && /^[-−+]?[\d.,%€ ]+$/.test(t) ? D.AlignmentType.RIGHT : undefined })]
+    });
+    const rij = (r, kop) => new D.TableRow({ tableHeader: kop, children: breedtes.map((_, i) => cel(r[i] ?? '', i, kop)) });
+    const rows = [];
+    if ((b.kop || []).some(k => String(k).trim())) rows.push(rij(b.kop, true));
+    (b.rijen || []).forEach(r => rows.push(rij(r, false)));
+    return new D.Table({ width: { size: W, type: D.WidthType.DXA }, columnWidths: breedtes, rows });
+  }
+
+  async function plaatje(url, bw, bh, maxw = 560) {
+    try {
+      const r = await fetch(url); if (!r.ok) return null;
+      const data = await r.arrayBuffer();
+      let w = Math.min(maxw, bw || maxw), h = bw && bh ? Math.round(w * bh / bw) : Math.round(w * 0.55);
+      if (h > 760) { w = Math.round(w * 760 / h); h = 760; }
+      return new D.Paragraph({ children: [new D.ImageRun({ type: 'png', data, transformation: { width: w, height: h } })], spacing: { after: 120 } });
+    } catch (e) { return null; }
+  }
+
+  async function bron(b, label, o, bank, map) {
+    const titel = b.uitwerkbijlage ? R.hernummer(b.titel || 'Uitwerkbijlage', map) : (b.titel || '');
+    const uit = [P([new D.TextRun({ text: label ? label + '  ' : '', font: F, size: 20, bold: true }), new D.TextRun({ text: titel, font: F, size: 20, bold: true })], { keepNext: true, before: 120, after: 60 })];
+    if (b.type === 'tabel') { uit.push(tabel(b)); uit.push(P('', { after: 60 })); }
+    else {
+      const url = R.figuurUrl(o, bank, b.afbeelding);
+      const p = url && await plaatje(url, b.breedte, b.hoogte);
+      uit.push(p || P('[ Figuur ontbreekt ]', { italics: true, color: 'B3261E' }));
+    }
+    return uit;
+  }
+
+  const kantlijn = [{ type: D.TabStopType.LEFT, position: 560 }, { type: D.TabStopType.LEFT, position: 1000 }];
+
+  function voettekst(code) {
+    return new D.Footer({ children: [new D.Paragraph({ alignment: D.AlignmentType.RIGHT, children: [
+      new D.TextRun({ text: code + '    ', font: F, size: 16 }),
+      new D.TextRun({ children: [D.PageNumber.CURRENT, ' / ', D.PageNumber.TOTAL_PAGES], font: F, size: 16 })] })] });
+  }
+  const sectie = (children, code) => ({ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } },
+    footers: { default: voettekst(code) }, children });
+  const doc = secties => new D.Document({ styles: { default: { document: { run: { font: F, size: 21 } } } }, sections: secties });
+
+  function voorblad(t, info) {
+    const bankTekst = t.type === 'proef' ? 'Proeftoets' : (t.soort || 'Toets');
+    const regels = [
+      P(bankTekst, { size: 28, bold: true, after: 60 }),
+      P(t.leerjaar || t.niveau || '', { size: 24, after: 60 }),
+      P([t.schooljaar, t.periode && 'periode ' + t.periode].filter(Boolean).join(' · '), { size: 22, after: 400 }),
+      P((t.vak || 'economie').replace(/^./, c => c.toUpperCase()), { size: 56, bold: true, after: 200 }),
+      P(t.titel, { size: 28, after: 120 }),
+      P(`Versie ${t.versie || 'A'}${t.datum ? ' · ' + new Date(t.datum).toLocaleDateString('nl-NL') : ''}${t.duur ? ' · ' + t.duur + ' minuten' : ''}`, { size: 22, after: 600 }),
+      P(`Deze toets bestaat uit ${info.opgaven} opgaven met in totaal ${info.vragen} vragen. Voor deze toets zijn maximaal ${info.punten} punten te behalen.`),
+      P('Voor elk vraagnummer staat hoeveel punten met een goed antwoord behaald kunnen worden.'),
+      P('Als bij een vraag een verklaring, uitleg of berekening gevraagd wordt, worden aan het antwoord geen punten toegekend als deze verklaring, uitleg of berekening ontbreekt.'),
+      P('Geef niet meer antwoorden (redenen, voorbeelden e.d.) dan er worden gevraagd. Als er bijvoorbeeld twee redenen worden gevraagd en je geeft meer dan twee redenen, dan worden alleen de eerste twee in de beoordeling meegeteld.')
+    ];
+    if (info.bijlage) regels.push(P('Bij deze toets hoort een uitwerkbijlage.'));
+    if (t.taxonomie !== 'geen') regels.push(P(`Achter het aantal punten staat tussen haakjes het ${t.taxonomie}-niveau van de vraag.`));
+    if (info.toetsstof) regels.push(P('Toetsstof: ' + info.toetsstof, { before: 200 }));
+    return regels;
+  }
+
+  // items: [{opgave, bank, weggelaten}]
+  async function maakToets(t, items, info) {
+    const teller = { tabel: 0, figuur: 0 };
+    let nr = 1; const body = voorblad(t, info); const bijlage = []; const antwoord = [];
+    let eerste = true;
+    for (let i = 0; i < items.length; i++) {
+      const { opgave: o, bank, weggelaten } = items[i];
+      const d = o.data; const weg = new Set(weggelaten || []);
+      const map = {}; d.vragen.forEach(v => { if (!weg.has(v.nr)) map[v.nr] = nr++; });
+      body.push(P([new D.TextRun({ text: `Opgave ${i + 1}  `, font: F, size: 26, bold: true }), new D.TextRun({ text: o.titel, font: F, size: 26, bold: true, italics: true })], { pageBreak: eerste, before: 240, after: 120, keepNext: true }));
+      eerste = false;
+      (d.context || []).forEach(c => body.push(P(R.hernummer(c, map), { indent: { left: 1000 } })));
+      for (const b of d.bronnen || []) {
+        if (b.uitwerkbijlage) { bijlage.push(...await bron(b, '', o, bank, map)); continue; }
+        const soort = b.type === 'tabel' ? 'tabel' : 'figuur'; teller[soort]++;
+        body.push(...await bron(b, (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort], o, bank, map));
+      }
+      for (const v of d.vragen) {
+        if (weg.has(v.nr)) continue;
+        if (v.tussentekst) body.push(P(R.hernummer(v.tussentekst, map), { indent: { left: 1000 }, before: 80 }));
+        const tax = t.taxonomie === 'RTTI' ? ` (${v.rtti})` : t.taxonomie === 'OBIT' ? ` (${v.obit})` : '';
+        body.push(new D.Paragraph({ tabStops: kantlijn, indent: { left: 1000, hanging: 1000 }, spacing: { before: 120, after: 120 },
+          children: [new D.TextRun({ text: `${v.punten}p${tax}`, font: F, size: 19, bold: true }), new D.TextRun({ text: `\t${map[v.nr]}\t`, font: F, size: 21, bold: true }), ...runs(R.hernummer(v.tekst, map))] }));
+        const am = v.antwoordmodel || {};
+        antwoord.push(P([new D.TextRun({ text: `${map[v.nr]}   `, font: F, size: 21, bold: true }), new D.TextRun({ text: `maximumscore ${v.punten}`, font: F, size: 21 })], { before: 200, keepNext: true }));
+        if (am.voorbeeld) antwoord.push(P(R.hernummer(am.voorbeeld, map), { indent: { left: 400 } }));
+        (am.stappen || []).forEach(s => antwoord.push(new D.Paragraph({
+          tabStops: [{ type: D.TabStopType.RIGHT, position: W }], indent: { left: 700, hanging: 300 }, spacing: { after: 60 },
+          children: [new D.TextRun({ text: '•  ', font: F, size: 21 }), ...runs(R.hernummer(s.tekst, map)), new D.TextRun({ text: `\t${s.p}`, font: F, size: 21 })] })));
+        for (const f of am.figuren || []) { const u = R.figuurUrl(o, bank, f.afbeelding); const p = u && await plaatje(u, f.breedte, f.hoogte, 480); if (p) antwoord.push(p); }
+        if (am.opmerking) antwoord.push(P('Opmerking: ' + R.hernummer(am.opmerking, map), { italics: true, indent: { left: 400 } }));
+      }
+    }
+    body.push(P('einde ■', { align: D.AlignmentType.RIGHT, before: 400, bold: true }));
+    const code = `${t.type === 'proef' ? 'PROEFTOETS' : 'TOETS'} · ${t.titel} · versie ${t.versie || 'A'}`;
+    const toetsDoc = doc([sectie(body, code)]);
+    const bijlageDoc = bijlage.length ? doc([sectie([
+      P('Uitwerkbijlage', { size: 32, bold: true, after: 120 }), P(t.titel + ' · versie ' + (t.versie || 'A'), { after: 200 }),
+      P('Naam: ............................................................    Klas: ............', { after: 400 }), ...bijlage], code + ' · uitwerkbijlage')]) : null;
+    const amDoc = doc([sectie([
+      P('Antwoordmodel', { size: 32, bold: true, after: 120 }), P(`${t.titel} · versie ${t.versie || 'A'} · ${info.punten} punten`, { after: 120 }),
+      ...(t.taxonomie !== 'geen' ? [P(`Taxonomie: ${t.taxonomie}`)] : []),
+      P('Opmerkingen bij de vragen zijn bedoeld voor de docent.', { italics: true, after: 200 }), ...antwoord], code + ' · antwoordmodel')]);
+    return { toetsDoc, bijlageDoc, amDoc };
+  }
+
+  function maakMatrijs(t, regels, totaal) {
+    const kop = ['Vraag', 'Punten', 'Leerdoel(en)', 'Hoofdstuk', 'RTTI', 'OBIT'];
+    const rows = [kop, ...regels.map(r => [String(r.nr), String(r.punten), r.leerdoelen.join(', '), r.hoofdstukken.join(', '), r.rtti, r.obit])];
+    const samen = {};
+    regels.forEach(r => { samen['RTTI ' + r.rtti] = (samen['RTTI ' + r.rtti] || 0) + r.punten; r.hoofdstukken.forEach(h => samen[h] = (samen[h] || 0) + r.punten); });
+    const som = Object.entries(samen).sort().map(([k, v]) => [k, String(v), Math.round(100 * v / totaal) + '%']);
+    return doc([sectie([P('Toetsmatrijs', { size: 32, bold: true }), P(t.titel + ' · versie ' + (t.versie || 'A'), { after: 200 }),
+      tabel({ kop: rows[0], rijen: rows.slice(1), breedtes: [900, 900, 3638, 1800, 1200, 1200] }), P('', {}), P('Samenvatting', { bold: true, before: 200 }),
+      tabel({ kop: ['', 'Punten', 'Aandeel'], rijen: som, breedtes: [5638, 2000, 2000] })], 'toetsmatrijs')]);
+  }
+
+  async function download(document, naam) {
+    const blob = await D.Packer.toBlob(document);
+    const a = Object.assign(window.document.createElement('a'), { href: URL.createObjectURL(blob), download: naam });
+    window.document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  window.TM_EXPORT = { maakToets, maakMatrijs, download };
+})();
