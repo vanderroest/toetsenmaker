@@ -265,7 +265,8 @@ do $$ declare t text; begin
 end $$;
 grant delete on toetsenmaker.toetsen, toetsenmaker.toets_opgaven, toetsenmaker.mappen to anon, authenticated;
 create policy verwijderen on toetsenmaker.toetsen for delete to anon, authenticated using (status in ('concept','ter_beoordeling','klaar'));
-create policy verwijderen on toetsenmaker.toets_opgaven for delete to anon, authenticated using (true);
+create policy verwijderen on toetsenmaker.toets_opgaven for delete to anon, authenticated
+  using (exists (select 1 from toetsenmaker.toetsen t where t.id = toets_id and t.status in ('concept','ter_beoordeling','klaar')));
 create policy verwijderen on toetsenmaker.mappen for delete to anon, authenticated using (true);
 grant usage, select on all sequences in schema toetsenmaker to anon, authenticated;
 grant execute on all functions in schema toetsenmaker to anon, authenticated;
