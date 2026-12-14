@@ -48,6 +48,7 @@
       },
       toetsen: async () => ok(await sb.from('toetsen').select('*, toets_opgaven(count)').order('bijgewerkt_op', { ascending: false })),
       toets: async id => ok(await sb.from('toetsen').select('*').eq('id', id).single()),
+      async toetsOpgavenVan(ids) { return ids.length ? ok(await sb.from('toets_opgaven').select('toets_id,opgave_toets_id,opgave_proef_id').in('toets_id', ids)) : []; },
       toetsOpgaven: async id => ok(await sb.from('toets_opgaven').select('*').eq('toets_id', id).order('volgorde')),
       async nieuweToets(t) { return ok(await sb.from('toetsen').insert(t).select().single()); },
       async bewaarToets(id, velden) { ok(await sb.from('toetsen').update({ ...velden, bijgewerkt_op: new Date().toISOString() }).eq('id', id)); },

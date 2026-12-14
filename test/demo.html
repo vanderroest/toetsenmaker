@@ -4,26 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Toetsenmaker</title>
+<title>Toetsenmaker · Kennemer Lyceum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
 <link rel="stylesheet" href="../css/app.css">
 </head>
 <body>
-<div class="app">
-  <nav class="zijbalk">
-    <div class="merk">Toetsenmaker<small>economie · bedrijfseconomie</small></div>
-    <a href="#/toetsen/toets" data-nav="toetsen/toets"><span class="stip" style="background:var(--toets)"></span>Toetsen</a>
-    <a href="#/toetsen/proef" data-nav="toetsen/proef"><span class="stip" style="background:var(--proef)"></span>Proeftoetsen</a>
-    <div class="sep"></div>
-    <a href="#/bank/toets" data-nav="bank/toets"><span class="stip" style="background:var(--toets)"></span>Vraagbank toets</a>
-    <a href="#/bank/proef" data-nav="bank/proef"><span class="stip" style="background:var(--proef)"></span>Vraagbank proef</a>
-    <div class="sep"></div>
-    <a href="#/leerdoelen" data-nav="leerdoelen">Leerdoelen en lesbrieven</a>
-    <a href="#/archief" data-nav="archief">Archief</a>
-    <a href="#/beheer" data-nav="beheer">Beheer</a>
-    <div class="wie" id="wie"></div>
+<header class="balk">
+  <a class="woordmerk" href="#/start"><span class="blok">KENNEMER<br>LYCEUM</span><span class="naam">Toetsenmaker</span></a>
+  <nav>
+    <a href="#/toetsen" data-nav="toets">Toetsen</a>
+    <a href="#/bank/toets" data-nav="bank">Vraagbank</a>
+    <a href="#/leerdoelen" data-nav="leerdoelen">Leerdoelen</a>
   </nav>
-  <main class="hoofd" id="hoofd"><div class="inhoud">Laden…</div></main>
-</div>
+  <div class="rechts">
+    <a href="#/beheer" data-nav="beheer" title="Beheer"><i class="ti ti-settings" aria-hidden="true"></i> Beheer</a>
+    <button class="avatar" id="avatar" title="Naam wijzigen"></button>
+  </div>
+</header>
+<main id="hoofd"><div class="inhoud">Laden…</div></main>
 <script src="../vendor/docx.iife.js"></script>
 <script src="../js/config.js"></script>
 <script src="mock.js"></script>
