@@ -15,7 +15,7 @@ window.TM_DB_MOCK = function () {
       if (i >= 0) T[t][i] = { ...T[t][i], ...kopie(r) }; else T[t].push(kopie(r));
     }
   }
-  const lijstKol = o => { const { data, zoektekst, ...r } = o; return kopie(r); };
+  const lijstKol = o => { const { data, zoektekst, ...r } = o; return kopie({ ...r, vergelijkbaar: (data && data.vergelijkbaar) || [] }); };
   return {
     echt: false,
     async instellingen() { return Object.fromEntries(T.instellingen.map(x => [x.sleutel, x.waarde])); },

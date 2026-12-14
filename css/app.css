@@ -93,7 +93,7 @@ table.lijst th { font-size: 12.5px; color: var(--tekst-2); font-weight: 500; bac
 table.lijst tr.klik { cursor: pointer; } table.lijst tr.klik:hover td { background: var(--kl-groen-vlak); }
 
 /* indelingen */
-.indeling-bank { display: grid; grid-template-columns: 270px minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; align-items: start; }
+.indeling-bank { display: grid; grid-template-columns: 320px minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; align-items: start; }
 .indeling-editor { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
 .indeling-overzicht { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px; align-items: start; }
 .plak { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }
@@ -173,3 +173,13 @@ table.lijst tr.klik { cursor: pointer; } table.lijst tr.klik:hover td { backgrou
 .verborgen { display: none !important; }
 @media (max-width: 1200px) { .indeling-bank { grid-template-columns: 240px minmax(0, 1fr); } .indeling-bank .voorbeeld { grid-column: 1 / -1; } }
 @media (max-width: 900px) { .indeling-bank, .indeling-editor, .indeling-overzicht { grid-template-columns: 1fr; } .balk { overflow-x: auto; } .plak { position: static; max-height: none; } }
+
+/* leesbare leerdoelen in de boom */
+.boom .ld { align-items: flex-start; line-height: 1.35; }
+.boom .ld .ldtekst { white-space: normal; overflow-wrap: anywhere; }
+.boom .ld .ldcode { display: block; font-size: 11px; opacity: .7; }
+/* info-bolletje met uitleg bij hoveren */
+.info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 4px; border-radius: 50%; background: #8a5a17; color: #fff; font: italic 600 10px/1 Georgia, serif; cursor: help; vertical-align: middle; }
+.info .tip { display: none; position: absolute; left: -12px; top: calc(100% + 6px); z-index: 50; width: max-content; max-width: 340px; padding: 8px 10px; border-radius: 8px; background: var(--kl-blauw); color: #fff; font: 400 12.5px/1.4 'Noto Sans', sans-serif; white-space: normal; text-align: left; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+.info:hover .tip, .info:focus .tip { display: block; }
+.lbl.w { display: inline-flex; align-items: center; }

@@ -86,6 +86,19 @@
   }
   function dekking(o) { const per = {}; o.data.vragen.forEach(v => v.leerdoelen.forEach(c => { per[c] = (per[c] || 0) + v.punten; })); return per; }
 
+  // label met info-bolletje: bij "vrijwel gelijk" en "lijkt op" staat bij hoveren welke opgave(n) het zijn
+  function labelHtml(o, x, bank) {
+    const tekst = esc(FLAGTEKST[x] || x);
+    if (x !== 'dubbel' && x !== 'lijkt_sterk') return `<span class="lbl ${WFLAGS.has(x) ? 'w' : ''}">${tekst}</span>`;
+    const ondergrens = x === 'dubbel' ? S.inst.drempel_dubbel : S.inst.drempel_lijkt;
+    const bovengrens = x === 'dubbel' ? 2 : S.inst.drempel_dubbel;
+    let lijst = (o.vergelijkbaar || (o.data && o.data.vergelijkbaar) || []).filter(v => v.oordeel ? v.oordeel === x : v.score >= ondergrens && v.score < bovengrens);
+    if (!lijst.length) lijst = (o.vergelijkbaar || (o.data && o.data.vergelijkbaar) || []).slice(0, 3);
+    const naam = id => { for (const b of [bank, bank === 'toets' ? 'proef' : 'toets']) { const r = (S.bank[b] || []).find(y => y.id === id); if (r) return `${r.titel}${b !== bank ? ` (${b === 'toets' ? 'toetsbank' : 'proefbank'})` : ''}`; } return ''; };
+    const tip = lijst.length ? `${x === 'dubbel' ? 'Vrijwel gelijk aan' : 'Lijkt op'}:<br>` + lijst.map(v => `${esc(v.id)}${naam(v.id) ? ' · ' + esc(naam(v.id)) : ''} (${komma(Number(v.score).toFixed(2))})`).join('<br>') : 'Geen gegevens over de vergelijkbare opgave.';
+    return `<span class="lbl w">${tekst}<span class="info" tabindex="0" onclick="event.stopPropagation()">i<span class="tip">${tip}</span></span></span>`;
+  }
+
   // ---------- naam ----------
   function vraagNaam() {
     return new Promise(res => {
@@ -502,7 +515,7 @@
           hfs.map(h => { const k = `${l.code} H${h.nummer}`;
             const lds = [...S.leerdoelen.values()].filter(x => x.lesbrief_code === l.code && String(x.hoofdstuk) === String(h.nummer) && telLd[x.code]);
             return `<details class="hf" ${f.hoofdstuk === k ? 'open' : ''}><summary data-lb="${l.code}" data-hf="${k}" class="${f.hoofdstuk === k && !f.leerdoel ? 'actief' : ''}">Hoofdstuk ${esc(h.nummer)}<span class="aantal">${telHf[k]}</span></summary>` +
-              lds.map(x => `<div class="ld ${f.leerdoel === x.code ? 'actief' : ''}" data-lb="${l.code}" data-hf="${k}" data-ld="${x.code}" title="${esc(x.code + ' ' + x.omschrijving)}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.omschrijving)}</span><span class="aantal">${telLd[x.code]}</span></div>`).join('') + '</details>'; }).join('') + '</details>';
+              lds.map(x => `<div class="ld ${f.leerdoel === x.code ? 'actief' : ''}" data-lb="${l.code}" data-hf="${k}" data-ld="${x.code}" ><span class="ldtekst"><span class="ldcode">${esc(x.code)}</span>${esc(x.omschrijving)}</span><span class="aantal">${telLd[x.code]}</span></div>`).join('') + '</details>'; }).join('') + '</details>';
       }).join('');
       $$('[data-lb]', $('#boom')).forEach(n => n.addEventListener('click', e => {
         if (n.tagName === 'SUMMARY') e.preventDefault();
@@ -516,7 +529,7 @@
       const gk = new Set(gekozen.map(g => g.id));
       $('#resultaten').innerHTML = r.length ? `<div class="regels">${r.slice(0, aantalTonen).map(o => `<div class="regel ${actief === o.id ? 'gekozen' : ''}" data-o="${esc(o.id)}">
           <div class="hoofdtekst"><div class="titel">${esc(o.titel)}</div><div class="meta">${esc(o.id)} · ${o.aantal_vragen} vragen · ${esc(o.niveau.join(', '))} · ${esc(o.hoofdstukken.join(', '))}</div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${gk.has(o.id) ? `<span class="lbl in">${ik('check')} in de toets</span>` : ''}${o.flags.filter(x => x !== 'nieuw' && x !== 'toelichting').map(x => `<span class="lbl ${WFLAGS.has(x) ? 'w' : ''}">${esc(FLAGTEKST[x] || x)}</span>`).join('')}</div></div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${gk.has(o.id) ? `<span class="lbl in">${ik('check')} in de toets</span>` : ''}${o.flags.filter(x => x !== 'nieuw' && x !== 'toelichting').map(x => labelHtml(o, x, bank)).join('')}</div></div>
           <span class="punten">${o.totaal_punten}p</span></div>`).join('')}</div>`
         + (r.length > aantalTonen ? `<div style="margin-top:10px"><button class="knop" id="meer">Meer tonen (nog ${r.length - aantalTonen})</button></div>` : '') : '<div class="leeg">Geen opgaven gevonden met deze filters.</div>';
       $$('[data-o]').forEach(k => k.onclick = () => toonDetail(k.dataset.o));
@@ -531,7 +544,7 @@
       const inToets = gekozen.some(g => g.id === id);
       const lijktOp = (o.data.vergelijkbaar || []).filter(v => v.score >= S.inst.drempel_lijkt && gekozen.some(g => g.id === v.id));
       $('#detail').innerHTML = `<div class="knoppen" style="justify-content:space-between">
-          <span class="lbl">${esc(o.id)} · ${o.totaal_punten}p</span>
+          <span style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"><span class="lbl">${esc(o.id)} · ${o.totaal_punten}p</span>${(o.flags || []).filter(x => x !== 'nieuw' && x !== 'toelichting').map(x => labelHtml(o, x, bank)).join('')}</span>
           ${toets ? (inToets ? `<button class="knop" id="uit">${ik('minus')} Uit de toets halen</button>` : lijktOp.length ? '' : `<button class="knop hoofd" id="in">${ik('plus')} Toevoegen aan toets</button>`) : ''}</div>
         ${lijktOp.length ? `<div class="melding">Deze opgave lijkt sterk op ${lijktOp.map(v => esc(v.id)).join(', ')}, die al in de toets staat. Twee zulke opgaven komen niet samen in één toets.</div>` : ''}
         <details style="margin:10px 0"><summary class="sub" style="cursor:pointer">Leerdoelen, herkomst en vergelijkbare opgaven</summary>

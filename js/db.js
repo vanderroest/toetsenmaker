@@ -1,7 +1,7 @@
 // Datalaag: alle communicatie met Supabase loopt via dit bestand.
 (function () {
   const C = window.TM_CONFIG;
-  const LIJST_KOLOMMEN = 'id,titel,herkomst,vak,lesbrief_code,niveau,flags,leerdoelen,totaal_punten,aantal_vragen,bijgewerkt_door,bijgewerkt_op';
+  const LIJST_KOLOMMEN = 'id,titel,herkomst,vak,lesbrief_code,niveau,flags,leerdoelen,totaal_punten,aantal_vragen,bijgewerkt_door,bijgewerkt_op,vergelijkbaar:data->vergelijkbaar';
 
   function maakSupabaseDb() {
     const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { db: { schema: C.schema } });
