@@ -546,7 +546,7 @@
               if (!hfOpen) return;
               [...S.leerdoelen.values()].filter(x => x.lesbrief_code === l.code && String(x.hoofdstuk) === String(h.nummer)).forEach(x => {
                 const n = tel(inHf, o => o.leerdoelen.includes(x.code));
-                if (n) html += knoop('leerdoel', x.code, esc(x.omschrijving), n, 4, false, `<span class="ldcode">${esc(x.code)}</span>`);
+                if (n) html += knoop('leerdoel', x.code, esc(x.omschrijving), n, 4, false);
               });
             });
           });
@@ -586,7 +586,7 @@
         ${lijktOp.length ? `<div class="melding">Deze opgave lijkt sterk op ${lijktOp.map(v => esc(v.id)).join(', ')}, die al in de toets staat. Twee zulke opgaven komen niet samen in één toets.</div>` : ''}
         <details style="margin:10px 0"><summary class="sub" style="cursor:pointer">Leerdoelen, herkomst en vergelijkbare opgaven</summary>
           <p class="sub">${esc(o.herkomst || '')}</p>
-          <div class="dekking">${Object.entries(dk).map(([c, p]) => `<div><span>${esc(c)} ${esc((S.leerdoelen.get(c) || {}).omschrijving || '')}</span><b>${p}p</b></div>`).join('')}</div>
+          <div class="dekking">${Object.entries(dk).map(([c, p]) => `<div><span>${esc((S.leerdoelen.get(c) || {}).omschrijving || c)}</span><b>${p}p</b></div>`).join('')}</div>
           ${(o.data.vergelijkbaar || []).length ? `<p class="sub">Vergelijkbaar: ${o.data.vergelijkbaar.slice(0, 5).map(v => `${esc(v.id)} (${komma(v.score.toFixed(2))})`).join(', ')}</p>` : ''}</details>
         <div class="examen">${r.html}</div>
         <details style="margin-top:14px"><summary style="cursor:pointer;color:var(--kl-blauw);font-weight:500">Antwoordmodel</summary><div class="examen">${r.antwoord}</div></details>`;
