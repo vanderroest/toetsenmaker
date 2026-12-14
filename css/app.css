@@ -183,3 +183,16 @@ table.lijst tr.klik { cursor: pointer; } table.lijst tr.klik:hover td { backgrou
 .info .tip { display: none; position: absolute; left: -12px; top: calc(100% + 6px); z-index: 50; width: max-content; max-width: 340px; padding: 8px 10px; border-radius: 8px; background: var(--kl-blauw); color: #fff; font: 400 12.5px/1.4 'Noto Sans', sans-serif; white-space: normal; text-align: left; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
 .info:hover .tip, .info:focus .tip { display: block; }
 .lbl.w { display: inline-flex; align-items: center; }
+
+/* boekjesboom: vak → niveau → lesbrief → hoofdstuk → leerdoel */
+.boom .knoop { display: flex; gap: 6px; align-items: flex-start; padding: 5px 8px; border-radius: 6px; cursor: pointer; line-height: 1.35; user-select: none; }
+.boom .knoop:hover { background: var(--kl-groen-vlak); }
+.boom .knoop.actief { background: var(--kl-blauw); color: #fff; }
+.boom .knoop .pijl { display: inline-flex; width: 14px; flex: none; transition: transform .15s; opacity: .7; }
+.boom .knoop.open .pijl { transform: rotate(90deg); }
+.boom .knoop .aantal { margin-left: auto; font-size: 11.5px; opacity: .75; padding-left: 6px; }
+.boom .knoop.d0 { font-weight: 500; color: var(--kl-blauw); } .boom .knoop.d0.actief { color: #fff; }
+.boom .knoop.d1 { margin-left: 14px; text-transform: uppercase; font-size: 12.5px; letter-spacing: .04em; }
+.boom .knoop.d2 { margin-left: 28px; } .boom .knoop.d3 { margin-left: 42px; font-size: 13px; } .boom .knoop.d4 { margin-left: 56px; font-size: 12.5px; }
+.boom .knoop.actief .ldcode { color: #fff; }
+.boom .knoop.open:not(.actief) { font-weight: 600; color: var(--kl-blauw); }

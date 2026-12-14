@@ -227,7 +227,7 @@
         const t = await db.nieuweToets({ type, titel, soort: $('#t_soort', v.el).value, vak: $('#t_vak', v.el).value, leerjaar: lj, niveau: lj.split(' ')[0],
           schooljaar: $('#t_jaar', v.el).value, map_id: ['alle', 'geen'].includes(S.mapKeuze) ? null : S.mapKeuze, aangemaakt_door: S.wie, bijgewerkt_door: S.wie });
         await db.log(S.wie, 'toets aangemaakt', t.id, { titel });
-        S.filters[type] = { leerjaar: LEERJAREN.slice(0, 5).includes(lj) ? lj : '', vak: $('#t_vak', v.el).value };
+        S.filters[type] = { leerjaar: LEERJAREN.slice(0, 5).includes(lj) ? lj : '', vak: $('#t_vak', v.el).value, niv: LEERJAREN.slice(0, 5).includes(lj) ? lj.split(' ')[0] : '' };
         v.sluit(); location.hash = `#/bank/${type}?kies=${t.id}`;
       } catch (e) { fout(e); }
     };
@@ -487,16 +487,15 @@
     el.innerHTML = `<div class="indeling-bank">
       <div class="paneel filterkolom plak"><div class="groep"><input type="search" class="zoekveld" id="f_zoek" placeholder="Zoek op titel of code" value="${esc(f.zoek || '')}">
         <label style="display:block;margin-top:6px;font-size:13px"><input type="checkbox" id="f_tekst" ${f.tekst ? 'checked' : ''}> ook in de opgavetekst zoeken</label></div>
-        <div class="groep"><b>Vak en leerjaar</b><select id="f_vak" style="margin-bottom:6px"><option value="">Alle vakken</option>${['economie', 'bedrijfseconomie'].map(v => `<option ${f.vak === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
-          <select id="f_leerjaar"><option value="">Alle leerjaren</option>${LEERJAREN.slice(0, 5).map(x => `<option ${f.leerjaar === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-        <div class="groep"><b>Lesbrief, hoofdstuk en leerdoel</b><div class="boom" id="boom"></div></div>
+        <div class="groep"><b>Boekjes</b><div class="boom" id="boom"></div></div>
+        <div class="groep"><b>Leerjaar</b><select id="f_leerjaar"></select></div>
         <div class="groep"><b>Label</b><select id="f_label"><option value="">Alle opgaven</option>${Object.entries(FLAGTEKST).filter(([k]) => k !== 'nieuw').map(([k, v]) => `<option value="${k}" ${f.label === k ? 'selected' : ''}>${v}</option>`).join('')}<option value="-figuur_ontbreekt" ${f.label === '-figuur_ontbreekt' ? 'selected' : ''}>zonder ontbrekende figuur</option></select></div>
         <button class="knop klein" id="f_wis">${ik('filter-off')} Filters wissen</button></div>
       <div><div class="sub" id="aantal" style="margin-bottom:8px"></div><div id="resultaten"></div></div>
       <div class="paneel voorbeeld plak" id="detail"><div class="leeg" style="border:0">Klik op een opgave om hem in examenopmaak te bekijken.</div></div></div>`;
 
     let tekstTreffers = null, aantalTonen = 50, actief = null;
-    const basisFilter = o => (!f.vak || o.vak === f.vak) && (!f.leerjaar || o.niveau.includes(f.leerjaar));
+    const basisFilter = o => (!f.vak || o.vak === f.vak) && (!f.niv || o.niveau.some(x => x.startsWith(f.niv))) && (!f.leerjaar || o.niveau.includes(f.leerjaar));
     const gefilterd = () => {
       const z = (f.zoek || '').toLowerCase();
       return lijst.filter(o => basisFilter(o) && (!f.lesbrief || o.lesbrieven.includes(f.lesbrief)) && (!f.hoofdstuk || o.hoofdstukken.includes(f.hoofdstuk)) &&
@@ -504,24 +503,62 @@
         (!f.label || (f.label[0] === '-' ? !o.flags.includes(f.label.slice(1)) : o.flags.includes(f.label))) &&
         (tekstTreffers ? tekstTreffers.has(o.id) : (!z || o.titel.toLowerCase().includes(z) || o.id.toLowerCase().includes(z))));
     };
+    // boom: vak → havo/vwo → lesbrief → hoofdstuk → leerdoel. Er is steeds één pad open;
+    // nogmaals klikken op een open onderdeel vouwt het in, klikken op een ander onderdeel vouwt het vorige in.
+    const NIVEAUS = { lesbrief: ['hoofdstuk', 'leerdoel'], hoofdstuk: ['leerdoel'], leerdoel: [], niv: ['lesbrief', 'hoofdstuk', 'leerdoel'], vak: ['niv', 'lesbrief', 'hoofdstuk', 'leerdoel'] };
+    const kies = (niveau, waarde) => {
+      if (f[niveau] === waarde) f[niveau] = ''; else f[niveau] = waarde;
+      NIVEAUS[niveau].forEach(k => { f[k] = ''; });
+      if (niveau !== 'leerdoel' && f.leerjaar && f.niv && !f.leerjaar.startsWith(f.niv)) f.leerjaar = '';
+      aantalTonen = 50; tekenBoom(); tekenResultaten();
+    };
+    const knoop = (niveau, waarde, tekst, aantal, diepte, open, extra = '') =>
+      `<div class="knoop d${diepte} ${open ? 'open' : ''} ${f[niveau] === waarde && NIVEAUS[niveau].every(k => !f[k]) ? 'actief' : ''}" data-niveau="${niveau}" data-waarde="${esc(waarde)}">${niveau === 'leerdoel' ? '' : `<span class="pijl">${ik('chevron-right')}</span>`}<span class="ldtekst">${extra}${tekst}</span><span class="aantal">${aantal}</span></div>`;
     const tekenBoom = () => {
-      const basis = lijst.filter(basisFilter);
-      const telLb = {}, telHf = {}, telLd = {};
-      basis.forEach(o => { o.lesbrieven.forEach(l => telLb[l] = (telLb[l] || 0) + 1); o.hoofdstukken.forEach(h => telHf[h] = (telHf[h] || 0) + 1); o.leerdoelen.forEach(c => telLd[c] = (telLd[c] || 0) + 1); });
-      const lbs = S.lesbrieven.filter(l => telLb[l.code]);
-      $('#boom').innerHTML = `<div class="ld ${!f.lesbrief ? 'actief' : ''}" data-lb="" style="margin-left:0">Alle lesbrieven<span class="aantal">${basis.length}</span></div>` + lbs.map(l => {
-        const hfs = S.hoofdstukken.filter(h => h.lesbrief_code === l.code && telHf[`${l.code} H${h.nummer}`]);
-        return `<details ${f.lesbrief === l.code ? 'open' : ''}><summary data-lb="${l.code}" class="${f.lesbrief === l.code && !f.hoofdstuk ? 'actief' : ''}">${ik('chevron-right')}${esc(l.titel)}<span class="aantal">${telLb[l.code]}</span></summary>` +
-          hfs.map(h => { const k = `${l.code} H${h.nummer}`;
-            const lds = [...S.leerdoelen.values()].filter(x => x.lesbrief_code === l.code && String(x.hoofdstuk) === String(h.nummer) && telLd[x.code]);
-            return `<details class="hf" ${f.hoofdstuk === k ? 'open' : ''}><summary data-lb="${l.code}" data-hf="${k}" class="${f.hoofdstuk === k && !f.leerdoel ? 'actief' : ''}">Hoofdstuk ${esc(h.nummer)}<span class="aantal">${telHf[k]}</span></summary>` +
-              lds.map(x => `<div class="ld ${f.leerdoel === x.code ? 'actief' : ''}" data-lb="${l.code}" data-hf="${k}" data-ld="${x.code}" ><span class="ldtekst"><span class="ldcode">${esc(x.code)}</span>${esc(x.omschrijving)}</span><span class="aantal">${telLd[x.code]}</span></div>`).join('') + '</details>'; }).join('') + '</details>';
-      }).join('');
-      $$('[data-lb]', $('#boom')).forEach(n => n.addEventListener('click', e => {
-        if (n.tagName === 'SUMMARY') e.preventDefault();
-        f.lesbrief = n.dataset.lb || ''; f.hoofdstuk = n.dataset.hf || ''; f.leerdoel = n.dataset.ld || '';
-        aantalTonen = 50; tekenBoom(); tekenResultaten();
-      }));
+      const opLeerjaar = lijst.filter(o => !f.leerjaar || o.niveau.includes(f.leerjaar));
+      const tel = (rij, fn) => rij.filter(fn).length;
+      const heeftNiv = (o, n) => o.niveau.some(x => x.startsWith(n));
+      let html = '';
+      [['economie', 'Economie'], ['bedrijfseconomie', 'Bedrijfseconomie']].forEach(([vak, vakNaam]) => {
+        const inVak = opLeerjaar.filter(o => o.vak === vak);
+        if (!inVak.length) return;
+        const vakOpen = f.vak === vak;
+        html += knoop('vak', vak, vakNaam, inVak.length, 0, vakOpen);
+        if (!vakOpen) return;
+        ['havo', 'vwo'].forEach(niv => {
+          const inNiv = inVak.filter(o => heeftNiv(o, niv));
+          if (!inNiv.length) return;
+          const nivOpen = f.niv === niv;
+          html += knoop('niv', niv, niv, inNiv.length, 1, nivOpen);
+          if (!nivOpen) return;
+          S.lesbrieven.forEach(l => {
+            const inLb = inNiv.filter(o => o.lesbrieven.includes(l.code));
+            if (!inLb.length) return;
+            const lbOpen = f.lesbrief === l.code;
+            html += knoop('lesbrief', l.code, esc(l.titel), inLb.length, 2, lbOpen);
+            if (!lbOpen) return;
+            S.hoofdstukken.filter(h => h.lesbrief_code === l.code).forEach(h => {
+              const k = `${l.code} H${h.nummer}`;
+              const inHf = inLb.filter(o => o.hoofdstukken.includes(k));
+              if (!inHf.length) return;
+              const hfOpen = f.hoofdstuk === k;
+              html += knoop('hoofdstuk', k, `Hoofdstuk ${esc(h.nummer)}${h.titel ? ' · ' + esc(h.titel) : ''}`, inHf.length, 3, hfOpen);
+              if (!hfOpen) return;
+              [...S.leerdoelen.values()].filter(x => x.lesbrief_code === l.code && String(x.hoofdstuk) === String(h.nummer)).forEach(x => {
+                const n = tel(inHf, o => o.leerdoelen.includes(x.code));
+                if (n) html += knoop('leerdoel', x.code, esc(x.omschrijving), n, 4, false, `<span class="ldcode">${esc(x.code)}</span>`);
+              });
+            });
+          });
+        });
+      });
+      $('#boom').innerHTML = `<div class="knoop d0 ${!f.vak ? 'actief' : ''}" data-niveau="alles"><span class="ldtekst">Alle opgaven</span><span class="aantal">${opLeerjaar.length}</span></div>` + (html || '<p class="sub">Geen opgaven.</p>');
+      $$('.knoop', $('#boom')).forEach(n => n.onclick = () => {
+        if (n.dataset.niveau === 'alles') { ['vak', 'niv', 'lesbrief', 'hoofdstuk', 'leerdoel'].forEach(k => f[k] = ''); aantalTonen = 50; tekenBoom(); tekenResultaten(); }
+        else kies(n.dataset.niveau, n.dataset.waarde);
+      });
+      const lj = $('#f_leerjaar');
+      if (lj) lj.innerHTML = `<option value="">Alle leerjaren</option>` + LEERJAREN.slice(0, 5).filter(x => !f.niv || x.startsWith(f.niv)).map(x => `<option ${f.leerjaar === x ? 'selected' : ''}>${x}</option>`).join('');
     };
     const tekenResultaten = () => {
       const r = gefilterd();
@@ -571,7 +608,7 @@
     };
     $('#f_zoek').oninput = e => { f.zoek = e.target.value; zoek(); };
     $('#f_tekst').onchange = e => { f.tekst = e.target.checked; zoek(); };
-    ['vak', 'leerjaar', 'label'].forEach(k => $('#f_' + k).onchange = e => { f[k] = e.target.value; aantalTonen = 50; tekenBoom(); tekenResultaten(); });
+    ['leerjaar', 'label'].forEach(k => $('#f_' + k).onchange = e => { f[k] = e.target.value; aantalTonen = 50; tekenBoom(); tekenResultaten(); });
     $('#f_wis').onclick = () => { S.filters[bank] = {}; schermBank(bank, kiesToets); };
     tekenBoom(); tekenResultaten(); if (f.tekst && f.zoek) zoek();
   }
