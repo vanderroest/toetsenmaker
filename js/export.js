@@ -84,6 +84,16 @@
     footers: { default: opties.geenVoet ? new D.Footer({ children: [new D.Paragraph({ children: [] })] }) : voettekst(code, opties) }, children });
   const doc = secties => new D.Document({ styles: { default: { document: { run: { font: F, size: 21 } } } }, sections: secties });
 
+  // "Woensdag 16 december 2026" en "09:00 - 11:00" (eindtijd zo nodig uit begintijd + duur)
+  function datumTijd(t) {
+    const uit = [], vb = t.voorblad || {};
+    if (t.datum) { const d = new Date(t.datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); uit.push(d.charAt(0).toUpperCase() + d.slice(1)); }
+    let b = vb.begintijd || '', e = vb.eindtijd || '';
+    if (b && !e && t.duur) { const [u, m] = b.split(':').map(Number); const x = u * 60 + m + Number(t.duur); e = `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; }
+    if (b) uit.push(e ? `${b} - ${e}` : b);
+    return uit;
+  }
+
   function voorblad(t, info) {
     const bankTekst = t.type === 'proef' ? 'Proeftoets' : (t.soort || 'Toets');
     const regels = [
@@ -92,7 +102,8 @@
       P([t.schooljaar, t.periode && 'periode ' + t.periode].filter(Boolean).join(' · '), { size: 22, after: 400 }),
       P((t.vak || 'economie').replace(/^./, c => c.toUpperCase()), { size: 56, bold: true, after: 200 }),
       P(t.titel, { size: 28, after: 120 }),
-      P(`Versie ${t.versie || 'A'}${t.datum ? ' · ' + new Date(t.datum).toLocaleDateString('nl-NL') : ''}${t.duur ? ' · ' + t.duur + ' minuten' : ''}`, { size: 22, after: t.weging ? 60 : 600 }),
+      ...datumTijd(t).map(r => P(r, { size: 24, bold: true, after: 60 })),
+      P(`Versie ${t.versie || 'A'}${t.duur ? ' · ' + t.duur + ' minuten' : ''}`, { size: 22, before: 60, after: t.weging ? 60 : 600 }),
       ...(t.weging ? [P(`Wegingsfactor: ${t.weging}`, { size: 22, after: 600 })] : []),
       P(`Deze toets bestaat uit ${info.opgaven} opgaven met in totaal ${info.vragen} vragen. Voor deze toets zijn maximaal ${info.punten} punten te behalen.`),
       P('Voor elk vraagnummer staat hoeveel punten met een goed antwoord behaald kunnen worden.'),

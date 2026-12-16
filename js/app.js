@@ -324,6 +324,8 @@
         <div style="grid-column:1/-1">${veld('titel', 'Titel')}</div>${veld('soort', 'Soort (voorblad)')}
         ${sel('vak', 'Vak', [['economie', 'economie'], ['bedrijfseconomie', 'bedrijfseconomie']])}${sel('leerjaar', 'Leerjaar', LEERJAREN.map(x => [x, x]))}
         ${veld('schooljaar', 'Schooljaar')}${veld('periode', 'Periode')}${veld('datum', 'Datum', 'date')}${veld('duur', 'Duur (minuten)', 'number', 'min="10" step="5"')}
+        <label class="veld">Begintijd<input type="time" id="vb_begin" value="${esc(vb.begintijd || '')}" ${dis}></label>
+        <label class="veld">Eindtijd<input type="time" id="vb_eind" value="${esc(vb.eindtijd || '')}" ${dis}></label>
         ${veld('weging', 'Wegingsfactor (optioneel)', 'text', 'placeholder="bijv. 3 of 15%" maxlength="20"')}
         ${sel('versie', 'Versie', [['A', 'A'], ['B', 'B']])}${sel('taxonomie', 'Taxonomie achter de punten', [['geen', 'geen'], ['RTTI', 'RTTI'], ['OBIT', 'OBIT']])}
         ${sel('map_id', 'Map', [['', '(geen map)'], ...mappen.map(m => [m.id, m.naam])])}
@@ -335,7 +337,14 @@
           <label class="veld" style="grid-column:1/-1">Extra hulpmiddelen (optioneel)<textarea id="vb_extra" rows="2" placeholder="bijv. formulekaart, BINAS" ${dis}>${esc(vb.extra)}</textarea></label>
         </div>
         ${!alleenLezen ? `<div class="knoppen" style="margin-top:18px;justify-content:flex-end"><a class="knop hoofd" href="#/toets/${t.id}?stap=2">Verder: opgaven ${ik('arrow-right')}</a></div>` : ''}</div>`;
-      const bewaarVoorblad = () => bewaarVelden({ voorblad: { papier: $('#vb_papier').value.trim(), hulpmiddelen: $$('.vb_hm:checked', werk).map(c => c.value), extra: $('#vb_extra').value.trim() } });
+      const bewaarVoorblad = () => bewaarVelden({ voorblad: { papier: $('#vb_papier').value.trim(), hulpmiddelen: $$('.vb_hm:checked', werk).map(c => c.value), extra: $('#vb_extra').value.trim(), begintijd: $('#vb_begin').value, eindtijd: $('#vb_eind').value } });
+      // eindtijd automatisch invullen uit begintijd + duur, zolang de docent hem niet zelf heeft ingevuld
+      $('#vb_begin').onchange = () => {
+        const b = $('#vb_begin').value, d = parseInt($('[data-veld="duur"]').value, 10);
+        if (b && d && !$('#vb_eind').value) { const [u, m] = b.split(':').map(Number); const e = u * 60 + m + d; $('#vb_eind').value = `${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; }
+        bewaarVoorblad();
+      };
+      $('#vb_eind').onchange = bewaarVoorblad;
       $('#vb_papier').onchange = bewaarVoorblad; $('#vb_extra').onchange = bewaarVoorblad; $$('.vb_hm', werk).forEach(c => c.onchange = bewaarVoorblad);
       $$('[data-veld]', werk).forEach(inp => inp.onchange = () => {
         let w = inp.value; const k = inp.dataset.veld;
