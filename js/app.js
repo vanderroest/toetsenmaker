@@ -322,6 +322,7 @@
         <div style="grid-column:1/-1">${veld('titel', 'Titel')}</div>${veld('soort', 'Soort (voorblad)')}
         ${sel('vak', 'Vak', [['economie', 'economie'], ['bedrijfseconomie', 'bedrijfseconomie']])}${sel('leerjaar', 'Leerjaar', LEERJAREN.map(x => [x, x]))}
         ${veld('schooljaar', 'Schooljaar')}${veld('periode', 'Periode')}${veld('datum', 'Datum', 'date')}${veld('duur', 'Duur (minuten)', 'number', 'min="10" step="5"')}
+        ${veld('weging', 'Wegingsfactor (optioneel)', 'text', 'placeholder="bijv. 3 of 15%" maxlength="20"')}
         ${sel('versie', 'Versie', [['A', 'A'], ['B', 'B']])}${sel('taxonomie', 'Taxonomie achter de punten', [['geen', 'geen'], ['RTTI', 'RTTI'], ['OBIT', 'OBIT']])}
         ${sel('map_id', 'Map', [['', '(geen map)'], ...mappen.map(m => [m.id, m.naam])])}
         ${sel('status', 'Status', Object.entries(STATUS).filter(([k]) => alleenLezen || ['concept', 'ter_beoordeling', 'klaar'].includes(k)))}</div>
@@ -329,7 +330,7 @@
       $$('[data-veld]', werk).forEach(inp => inp.onchange = () => {
         let w = inp.value; const k = inp.dataset.veld;
         if (k === 'duur') w = w ? parseInt(w, 10) : null;
-        if (k === 'map_id' || k === 'datum') w = w || null;
+        if (k === 'map_id' || k === 'datum' || k === 'weging') w = (w || '').trim() || null;
         const velden = { [k]: w }; if (k === 'leerjaar') velden.niveau = w.split(' ')[0];
         bewaarVelden(velden); if (k === 'titel') $('#kopTitel').textContent = w;
         if (k === 'duur' || k === 'leerjaar') tekenSamenvatting();
@@ -410,7 +411,7 @@
       if ($('#vrijgeven')) $('#vrijgeven').onclick = () => vrijgeven(t, items.filter(i => !i.archief));
       $('#dupliceer').onclick = async () => {
         try {
-          const n = await db.nieuweToets({ type: t.type, titel: t.titel + ' (kopie)', soort: t.soort, vak: t.vak, niveau: t.niveau, leerjaar: t.leerjaar, schooljaar: t.schooljaar, periode: t.periode, duur: t.duur, versie: t.versie, taxonomie: t.taxonomie, map_id: t.map_id, aangemaakt_door: S.wie, bijgewerkt_door: S.wie });
+          const n = await db.nieuweToets({ type: t.type, titel: t.titel + ' (kopie)', soort: t.soort, vak: t.vak, niveau: t.niveau, leerjaar: t.leerjaar, schooljaar: t.schooljaar, periode: t.periode, duur: t.duur, weging: t.weging, versie: t.versie, taxonomie: t.taxonomie, map_id: t.map_id, aangemaakt_door: S.wie, bijgewerkt_door: S.wie });
           await db.zetToetsOpgaven(n.id, bank, items.filter(i => !i.archief).map(i => ({ id: i.opgave.id, weggelaten: i.weggelaten })));
           location.hash = '#/toets/' + n.id + '?stap=1';
         } catch (e) { fout(e); }
