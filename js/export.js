@@ -109,13 +109,11 @@
   async function maakToets(t, items, info) {
     const teller = { tabel: 0, figuur: 0 };
     let nr = 1; const body = voorblad(t, info); const bijlage = []; const antwoord = []; const bronnen = [];
-    let eerste = true;
     for (let i = 0; i < items.length; i++) {
       const { opgave: o, bank, weggelaten } = items[i];
       const d = o.data; const weg = new Set(weggelaten || []);
       const map = {}; d.vragen.forEach(v => { if (!weg.has(v.nr)) map[v.nr] = nr++; });
-      body.push(P([new D.TextRun({ text: `Opgave ${i + 1}  `, font: F, size: 26, bold: true }), new D.TextRun({ text: o.titel, font: F, size: 26, bold: true, italics: true })], { pageBreak: eerste, before: 240, after: 120, keepNext: true }));
-      eerste = false;
+      body.push(P([new D.TextRun({ text: `Opgave ${i + 1}  `, font: F, size: 26, bold: true }), new D.TextRun({ text: o.titel, font: F, size: 26, bold: true, italics: true })], { pageBreak: true, before: 0, after: 120, keepNext: true }));
       (d.context || []).forEach(c => body.push(P(R.hernummer(c, map), { indent: { left: 1000 } })));
       // bronnen (tabellen en figuren) gaan naar het bronnenboekje achter de toets
       const eigen = (d.bronnen || []).filter(b => !b.uitwerkbijlage);
