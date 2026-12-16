@@ -65,7 +65,10 @@
     });
     const vragen = d.vragen.filter(v => !weg.has(v.nr)).map(v => {
       const tax = opts.tax === 'RTTI' ? ` (${v.rtti})` : opts.tax === 'OBIT' ? ` (${v.obit})` : '';
-      const meta = opts.meta ? `<div class="vraag-meta">RTTI ${esc(v.rtti)} · OBIT ${esc(v.obit)} · ${(v.leerdoelen || []).map(esc).join(', ')}</div>` : '';
+      // leerdoelen tonen met hun omschrijving, zonder code
+      const ldNaam = c => (window.TM_LEERDOEL_NAAM && window.TM_LEERDOEL_NAAM(c)) || '';
+      const lds = (v.leerdoelen || []).map(ldNaam).filter(Boolean);
+      const meta = opts.meta ? `<div class="vraag-meta">RTTI ${esc(v.rtti)} · OBIT ${esc(v.obit)}${lds.length ? ' · ' + lds.map(esc).join('; ') : ''}</div>` : '';
       return `${v.tussentekst ? `<p class="ctx">${esc(hernummer(v.tussentekst, map))}</p>` : ''}
         <div class="vraag"><span class="vp">${v.punten}p${tax}</span><span class="vnr">${map[v.nr]}</span>
         <div class="vtekst">${esc(hernummer(v.tekst, map))}${meta}</div></div>`;

@@ -69,6 +69,7 @@
     const [inst, lb, hf, ld] = await Promise.all([db.instellingen(), db.lesbrieven(), db.hoofdstukken(), db.leerdoelen()]);
     Object.assign(S.inst, Object.fromEntries(Object.entries(inst).map(([k, v]) => [k, Number(v)])));
     S.lesbrieven = lb; S.hoofdstukken = hf; S.leerdoelen = new Map(ld.map(l => [l.code, l]));
+    window.TM_LEERDOEL_NAAM = c => (S.leerdoelen.get(c) || {}).omschrijving || '';
   }
   async function bankLijst(bank, opnieuw = false) {
     if (!S.bank[bank] || opnieuw) {
@@ -813,7 +814,7 @@
       const hfs = S.hoofdstukken.filter(h => h.lesbrief_code === l.code);
       return `<details class="paneel" style="margin-bottom:8px;padding:12px 18px"><summary style="cursor:pointer"><b style="color:var(--kl-blauw)">${esc(l.titel)}</b> <span class="sub">${hfs.length} hoofdstukken</span></summary>` +
         hfs.map(h => { const lds = [...S.leerdoelen.values()].filter(x => x.lesbrief_code === l.code && String(x.hoofdstuk) === String(h.nummer));
-          return `<h3 style="margin:16px 0 6px;font-size:14px;color:var(--kl-blauw)">Hoofdstuk ${esc(h.nummer)}</h3><table class="lijst"><tr><th style="width:130px">Code</th><th>Leerdoel</th><th style="width:40px">T</th><th style="width:40px">P</th></tr>${lds.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.omschrijving)}${x.begrippen ? `<div class="sub">${esc(x.begrippen.join(', '))}</div>` : ''}</td><td>${tel(lt, x.code)}</td><td>${tel(lp, x.code)}</td></tr>`).join('')}</table>`; }).join('') + '</details>';
+          return `<h3 style="margin:16px 0 6px;font-size:14px;color:var(--kl-blauw)">Hoofdstuk ${esc(h.nummer)}</h3><table class="lijst"><tr><th>Leerdoel</th><th style="width:40px">T</th><th style="width:40px">P</th></tr>${lds.map(x => `<tr><td>${esc(x.omschrijving)}${x.begrippen ? `<div class="sub">${esc(x.begrippen.join(', '))}</div>` : ''}</td><td>${tel(lt, x.code)}</td><td>${tel(lp, x.code)}</td></tr>`).join('')}</table>`; }).join('') + '</details>';
     }).join('')).join('') : '<div class="leeg">Nog geen lesbrieven. Lees eerst de importbestanden in via Beheer.</div>';
   }
 
