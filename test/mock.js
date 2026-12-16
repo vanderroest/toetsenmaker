@@ -33,7 +33,7 @@ window.TM_DB_MOCK = function () {
     async toets(id) { return kopie(T.toetsen.find(t => t.id === id)); },
     async toetsOpgavenVan(ids) { return kopie(T.toets_opgaven.filter(x => ids.includes(x.toets_id))); },
     async toetsOpgaven(id) { return kopie(T.toets_opgaven.filter(x => x.toets_id === id).sort((a, b) => a.volgorde - b.volgorde)); },
-    async nieuweToets(t) { const r = { id: uuid(), versie: 'A', taxonomie: 'geen', status: 'concept', toetsstof: [], aangemaakt_op: new Date().toISOString(), bijgewerkt_op: new Date().toISOString(), ...t }; T.toetsen.push(r); return kopie(r); },
+    async nieuweToets(t) { const r = { id: uuid(), versie: 'A', taxonomie: 'geen', status: 'concept', toetsstof: [], voorblad: { papier: 'lijntjespapier', hulpmiddelen: ['woordenboek Nederlands', 'niet-grafische rekenmachine'], extra: '' }, aangemaakt_op: new Date().toISOString(), bijgewerkt_op: new Date().toISOString(), ...t }; T.toetsen.push(r); return kopie(r); },
     async bewaarToets(id, v) { const t = T.toetsen.find(x => x.id === id); if (v.type && v.type !== t.type) throw new Error('Het type kan niet worden gewijzigd'); Object.assign(t, kopie(v), { bijgewerkt_op: new Date().toISOString() }); },
     async verwijderToets(id) { T.toetsen = T.toetsen.filter(t => t.id !== id); T.toets_opgaven = T.toets_opgaven.filter(x => x.toets_id !== id); },
     async zetToetsOpgaven(id, type, regels) {

@@ -24,6 +24,8 @@
   const WFLAGS = new Set(['figuur_ontbreekt', 'controle_gewenst', 'dubbel', 'lijkt_sterk']);
   const STATUS = { concept: 'Concept', ter_beoordeling: 'Ter beoordeling', klaar: 'Klaar', afgenomen: 'Afgenomen', vrijgegeven: 'Vrijgegeven', gearchiveerd: 'Gearchiveerd' };
   const ARCHIEF = ['afgenomen', 'vrijgegeven', 'gearchiveerd'];
+  const STANDAARD_HULPMIDDELEN = ['woordenboek Nederlands', 'niet-grafische rekenmachine'];
+  const voorbladVan = t => ({ papier: 'lijntjespapier', hulpmiddelen: [...STANDAARD_HULPMIDDELEN], extra: '', ...(t.voorblad || {}) });
   const RTTI_KLEUR = { R: '#d0d9d6', T1: '#4b6d87', T2: '#e9a04e', I: '#39576e' };
   const ik = n => `<i class="ti ti-${n}" aria-hidden="true"></i>`;
   const banklabel = b => b === 'toets' ? `<span class="banklabel toets">${ik('lock')} Toets · toetsbank</span>` : `<span class="banklabel proef">${ik('pencil')} Proeftoets · proefbank</span>`;
@@ -317,7 +319,7 @@
       const dis = alleenLezen ? 'disabled' : '';
       const veld = (k, label, type = 'text', extra = '') => `<label class="veld">${label}<input data-veld="${k}" type="${type}" value="${esc(t[k] ?? '')}" ${dis} ${extra}></label>`;
       const sel = (k, label, opties) => `<label class="veld">${label}<select data-veld="${k}" ${dis}>${opties.map(o => `<option value="${esc(o[0])}" ${String(t[k] ?? '') === String(o[0]) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
-      const mappen = await db.mappen();
+      const mappen = await db.mappen(); const vb = voorbladVan(t);
       werk.innerHTML = `<div class="paneel"><h2>Gegevens</h2><div class="raster">
         <div style="grid-column:1/-1">${veld('titel', 'Titel')}</div>${veld('soort', 'Soort (voorblad)')}
         ${sel('vak', 'Vak', [['economie', 'economie'], ['bedrijfseconomie', 'bedrijfseconomie']])}${sel('leerjaar', 'Leerjaar', LEERJAREN.map(x => [x, x]))}
@@ -326,7 +328,15 @@
         ${sel('versie', 'Versie', [['A', 'A'], ['B', 'B']])}${sel('taxonomie', 'Taxonomie achter de punten', [['geen', 'geen'], ['RTTI', 'RTTI'], ['OBIT', 'OBIT']])}
         ${sel('map_id', 'Map', [['', '(geen map)'], ...mappen.map(m => [m.id, m.naam])])}
         ${sel('status', 'Status', Object.entries(STATUS).filter(([k]) => alleenLezen || ['concept', 'ter_beoordeling', 'klaar'].includes(k)))}</div>
+        <h2 style="margin-top:22px">Hulpmiddelen en papier (voorblad)</h2>
+        <div class="raster">
+          <label class="veld">Papier<input id="vb_papier" value="${esc(vb.papier)}" placeholder="bijv. lijntjespapier" ${dis}></label>
+          <div class="veld"><span style="font-size:13px;color:var(--tekst-2)">Toegestane hulpmiddelen</span>${[...new Set([...STANDAARD_HULPMIDDELEN, ...vb.hulpmiddelen])].map(h => `<label style="display:block;margin:4px 0;font-size:14px"><input type="checkbox" class="vb_hm" value="${esc(h)}" ${vb.hulpmiddelen.includes(h) ? 'checked' : ''} ${dis}> ${esc(h)}</label>`).join('')}</div>
+          <label class="veld" style="grid-column:1/-1">Extra hulpmiddelen (optioneel)<textarea id="vb_extra" rows="2" placeholder="bijv. formulekaart, BINAS" ${dis}>${esc(vb.extra)}</textarea></label>
+        </div>
         ${!alleenLezen ? `<div class="knoppen" style="margin-top:18px;justify-content:flex-end"><a class="knop hoofd" href="#/toets/${t.id}?stap=2">Verder: opgaven ${ik('arrow-right')}</a></div>` : ''}</div>`;
+      const bewaarVoorblad = () => bewaarVelden({ voorblad: { papier: $('#vb_papier').value.trim(), hulpmiddelen: $$('.vb_hm:checked', werk).map(c => c.value), extra: $('#vb_extra').value.trim() } });
+      $('#vb_papier').onchange = bewaarVoorblad; $('#vb_extra').onchange = bewaarVoorblad; $$('.vb_hm', werk).forEach(c => c.onchange = bewaarVoorblad);
       $$('[data-veld]', werk).forEach(inp => inp.onchange = () => {
         let w = inp.value; const k = inp.dataset.veld;
         if (k === 'duur') w = w ? parseInt(w, 10) : null;
@@ -411,7 +421,7 @@
       if ($('#vrijgeven')) $('#vrijgeven').onclick = () => vrijgeven(t, items.filter(i => !i.archief));
       $('#dupliceer').onclick = async () => {
         try {
-          const n = await db.nieuweToets({ type: t.type, titel: t.titel + ' (kopie)', soort: t.soort, vak: t.vak, niveau: t.niveau, leerjaar: t.leerjaar, schooljaar: t.schooljaar, periode: t.periode, duur: t.duur, weging: t.weging, versie: t.versie, taxonomie: t.taxonomie, map_id: t.map_id, aangemaakt_door: S.wie, bijgewerkt_door: S.wie });
+          const n = await db.nieuweToets({ type: t.type, titel: t.titel + ' (kopie)', soort: t.soort, vak: t.vak, niveau: t.niveau, leerjaar: t.leerjaar, schooljaar: t.schooljaar, periode: t.periode, duur: t.duur, weging: t.weging, voorblad: voorbladVan(t), versie: t.versie, taxonomie: t.taxonomie, map_id: t.map_id, aangemaakt_door: S.wie, bijgewerkt_door: S.wie });
           await db.zetToetsOpgaven(n.id, bank, items.filter(i => !i.archief).map(i => ({ id: i.opgave.id, weggelaten: i.weggelaten })));
           location.hash = '#/toets/' + n.id + '?stap=1';
         } catch (e) { fout(e); }

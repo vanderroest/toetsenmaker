@@ -131,7 +131,8 @@ create table toetsenmaker.toetsen (
   periode text,
   datum date,
   duur int,
-  weging text,                           -- wegingsfactor op het voorblad (optioneel)
+  weging text,
+  voorblad jsonb not null default '{"papier":"lijntjespapier","hulpmiddelen":["woordenboek Nederlands","niet-grafische rekenmachine"],"extra":""}',  -- papier en hulpmiddelen                           -- wegingsfactor op het voorblad (optioneel)
   versie text not null default 'A',
   taxonomie text not null default 'geen' check (taxonomie in ('geen','OBIT','RTTI')),
   status text not null default 'concept'

@@ -102,6 +102,12 @@
     if (info.bronnen) regels.push(P('De tabellen en figuren waar de vragen naar verwijzen, staan in het bronnengedeelte achter in deze toets.'));
     if (info.bijlage) regels.push(P('Bij deze toets hoort een uitwerkbijlage.'));
     if (t.taxonomie !== 'geen') regels.push(P(`Achter het aantal punten staat tussen haakjes het ${t.taxonomie}-niveau van de vraag.`));
+    // hulpmiddelen en papier
+    const vb = { papier: 'lijntjespapier', hulpmiddelen: ['woordenboek Nederlands', 'niet-grafische rekenmachine'], extra: '', ...(t.voorblad || {}) };
+    const hulp = [...(vb.hulpmiddelen || []), ...String(vb.extra || '').split(/\n/).map(x => x.trim()).filter(Boolean)];
+    regels.push(P('Hulpmiddelen en papier', { bold: true, before: 300, after: 80, keepNext: true }));
+    if (vb.papier) regels.push(P(`Papier: ${vb.papier}`, { after: 60 }));
+    regels.push(P(`Toegestane hulpmiddelen: ${hulp.length ? hulp.join(', ') : 'geen'}`));
     if (info.toetsstof) regels.push(P('Toetsstof: ' + info.toetsstof, { before: 200 }));
     return regels;
   }
