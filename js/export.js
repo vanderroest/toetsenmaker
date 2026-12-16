@@ -7,7 +7,7 @@
 
   function runs(tekst, o = {}) {
     const uit = [];
-    String(tekst ?? '').split(/(<sup>.*?<\/sup>|<sub>.*?<\/sub>|\*[^*\n]+\*)/).forEach(deel => {
+    R.vast(tekst).split(/(<sup>.*?<\/sup>|<sub>.*?<\/sub>|\*[^*\n]+\*)/).forEach(deel => {
       if (!deel) return;
       let m;
       if ((m = deel.match(/^<sup>(.*)<\/sup>$/))) uit.push(new D.TextRun({ text: m[1], font: F, size: o.size || 21, superScript: true }));
@@ -94,32 +94,39 @@
     return uit;
   }
 
+  // voorblad in de stijl van het centraal examen: rechts uitgelijnde kop, zwarte balk met het vak in wit, instructies onderaan
   function voorblad(t, info) {
-    const bankTekst = t.type === 'proef' ? 'Proeftoets' : (t.soort || 'Toets');
+    const R_ = D.AlignmentType.RIGHT;
+    const kop = t.type === 'proef' ? 'Proeftoets' : (t.soort || 'Toets');
+    const rechts = [[t.leerjaar || t.niveau, t.periode && 'periode ' + t.periode].filter(Boolean).join(' · '), ...datumTijd(t),
+      `versie ${t.versie || 'A'}${t.duur ? ' · ' + t.duur + ' minuten' : ''}`, t.weging ? 'wegingsfactor ' + t.weging : ''].filter(Boolean);
+    const geen = { style: D.BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+    const balk = new D.Table({ width: { size: W, type: D.WidthType.DXA }, columnWidths: [W], rows: [new D.TableRow({ children: [new D.TableCell({
+      width: { size: W, type: D.WidthType.DXA }, shading: { type: D.ShadingType.CLEAR, fill: '000000', color: 'auto' },
+      borders: { top: geen, bottom: geen, left: geen, right: geen }, margins: { top: 40, bottom: 40, left: 120, right: 160 },
+      children: [new D.Paragraph({ alignment: R_, children: [new D.TextRun({ text: (t.vak || 'economie').toLowerCase(), font: F, size: 26, bold: true, color: 'FFFFFF' })] })] })] })] });
     const regels = [
-      P(bankTekst, { size: 28, bold: true, after: 60 }),
-      P(t.leerjaar || t.niveau || '', { size: 24, after: 60 }),
-      P([t.schooljaar, t.periode && 'periode ' + t.periode].filter(Boolean).join(' · '), { size: 22, after: 400 }),
-      P((t.vak || 'economie').replace(/^./, c => c.toUpperCase()), { size: 56, bold: true, after: 200 }),
-      P(t.titel, { size: 28, after: 120 }),
-      ...datumTijd(t).map(r => P(r, { size: 24, bold: true, after: 60 })),
-      P(`Versie ${t.versie || 'A'}${t.duur ? ' · ' + t.duur + ' minuten' : ''}`, { size: 22, before: 60, after: t.weging ? 60 : 600 }),
-      ...(t.weging ? [P(`Wegingsfactor: ${t.weging}`, { size: 22, after: 600 })] : []),
-      P(`Deze toets bestaat uit ${info.opgaven} opgaven met in totaal ${info.vragen} vragen. Voor deze toets zijn maximaal ${info.punten} punten te behalen.`),
-      P('Voor elk vraagnummer staat hoeveel punten met een goed antwoord behaald kunnen worden.'),
-      P('Als bij een vraag een verklaring, uitleg of berekening gevraagd wordt, worden aan het antwoord geen punten toegekend als deze verklaring, uitleg of berekening ontbreekt.'),
-      P('Geef niet meer antwoorden (redenen, voorbeelden e.d.) dan er worden gevraagd. Als er bijvoorbeeld twee redenen worden gevraagd en je geeft meer dan twee redenen, dan worden alleen de eerste twee in de beoordeling meegeteld.')
-    ];
-    if (info.bronnen) regels.push(P('De tabellen en figuren waar de vragen naar verwijzen, staan in het bronnengedeelte achter in deze toets.'));
-    if (info.bijlage) regels.push(P('Bij deze toets hoort een uitwerkbijlage.'));
-    if (t.taxonomie !== 'geen') regels.push(P(`Achter het aantal punten staat tussen haakjes het ${t.taxonomie}-niveau van de vraag.`));
-    // hulpmiddelen en papier
+      P(kop, { size: 32, bold: true, align: R_, after: 0 }),
+      P(t.schooljaar || '', { size: 66, bold: true, align: R_, after: 200 }),
+      ...rechts.map(r => P(r, { size: 21, align: R_, after: 20 })),
+      P('', { after: 200 }), balk,
+      P(t.titel, { size: 24, bold: true, before: 240, after: 60 })];
+    if (info.toetsstof) regels.push(P('Toetsstof: ' + info.toetsstof, { size: 20 }));
+    if (info.bijlage) regels.push(P('Bij deze toets hoort een uitwerkbijlage.', { before: 900 }));
+    // instructies onderaan het voorblad
     const vb = { papier: 'lijntjespapier', hulpmiddelen: ['woordenboek Nederlands', 'niet-grafische rekenmachine'], extra: '', ...(t.voorblad || {}) };
     const hulp = [...(vb.hulpmiddelen || []), ...String(vb.extra || '').split(/\n/).map(x => x.trim()).filter(Boolean)];
-    regels.push(P('Hulpmiddelen en papier', { bold: true, before: 300, after: 80, keepNext: true }));
-    if (vb.papier) regels.push(P(`Papier: ${vb.papier}`, { after: 60 }));
-    regels.push(P(`Toegestane hulpmiddelen: ${hulp.length ? hulp.join(', ') : 'geen'}`));
-    if (info.toetsstof) regels.push(P('Toetsstof: ' + info.toetsstof, { before: 200 }));
+    const k = (tekst, o = {}) => P(tekst, { size: 20, after: 0, ...o });
+    regels.push(k(`Deze toets bestaat uit ${info.opgaven} opgaven met in totaal ${info.vragen} vragen.`, { before: info.bijlage ? 3600 : 4800 }));
+    regels.push(k(`Voor deze toets zijn maximaal ${info.punten} punten te behalen.`));
+    regels.push(k('Voor elk vraagnummer staat hoeveel punten met een goed antwoord behaald kunnen worden.'));
+    if (t.taxonomie !== 'geen') regels.push(k(`Achter het aantal punten staat tussen haakjes het ${t.taxonomie}-niveau van de vraag.`));
+    regels.push(k('Als bij een vraag een verklaring, uitleg of berekening gevraagd wordt, worden aan het antwoord geen punten toegekend als deze verklaring, uitleg of berekening ontbreekt.', { before: 200 }));
+    regels.push(k('Geef niet meer antwoorden (redenen, voorbeelden e.d.) dan er worden gevraagd. Als er bijvoorbeeld twee redenen worden gevraagd en je geeft meer dan twee redenen, dan worden alleen de eerste twee in de beoordeling meegeteld.', { before: 200 }));
+    if (info.bronnen) regels.push(k('De tabellen en figuren waar de vragen naar verwijzen, staan in het bronnengedeelte achter in deze toets.', { before: 200 }));
+    regels.push(k('Hulpmiddelen en papier', { bold: true, before: 300, keepNext: true }));
+    if (vb.papier) regels.push(k(`Papier: ${vb.papier}`));
+    regels.push(k(`Toegestane hulpmiddelen: ${hulp.length ? hulp.join(', ') : 'geen'}`));
     return regels;
   }
 
@@ -201,8 +208,8 @@
   }
 
   // Vervangt de markering in de voettekst door het Word-veld
-  // { IF { PAGE } < { SECTIONPAGES } "toets gaat door op de volgende pagina ►►►" "" },
-  // zodat de pijltjes op elke pagina van de toets staan behalve op de laatste.
+  // { IF { PAGE } = { = { SECTIONPAGES } - 1 } "toets gaat door op de volgende pagina ►►►" "" },
+  // zodat de pijltjes alleen op de een na laatste pagina van de toets staan.
   async function zetDoorgaanVeld(blob) {
     const zip = await JSZip.loadAsync(blob);
     const namen = Object.keys(zip.files).filter(n => /^word\/footer\d*\.xml$/.test(n));
@@ -217,8 +224,9 @@
       const fc = t => r(`<w:fldChar w:fldCharType="${t}"/>`);
       const tekst = t => r(`<w:t xml:space="preserve">${t}</w:t>`);
       const veld = (code, waarde) => fc('begin') + instr(` ${code} `) + fc('separate') + tekst(waarde) + fc('end');
-      const vervang = fc('begin') + instr(' IF ') + veld('PAGE', '') + instr(' &lt; ') + veld('SECTIONPAGES', '') +
-        instr(` "${DOORGAAN_TEKST}" "" `) + fc('separate') + tekst(DOORGAAN_TEKST) + fc('end');
+      const formule = fc('begin') + instr(' = ') + veld('SECTIONPAGES', '') + instr(' - 1 ') + fc('separate') + tekst('') + fc('end');
+      const vervang = fc('begin') + instr(' IF ') + veld('PAGE', '') + instr(' = ') + formule +
+        instr(` "${DOORGAAN_TEKST}" "" `) + fc('separate') + tekst('') + fc('end');
       xml = xml.replace(re, vervang); zip.file(n, xml); gewijzigd = true;
     }
     return gewijzigd ? zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) : blob;

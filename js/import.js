@@ -68,6 +68,9 @@
     for (const id of opgaven.toets.keys()) if (opgaven.proef.has(id)) fouten.push(`${id} staat in beide banken`);
     for (const bank of ['toets', 'proef'])
       for (const o of opgaven[bank].values()) { const f = valideer(o, bank, bekend); if (f.length) fouten.push(`${o._bestand} · ${o.id}: ${f.join('; ')}`); }
+    // regel: nooit "P.S." in een opgave (schrijf "Indien je … niet hebt kunnen berekenen, gebruik dan …")
+    for (const bank of ['toets', 'proef'])
+      for (const o of opgaven[bank].values()) { const { _bestand, ...rest } = o; if (/\bP\.\s?S\./.test(JSON.stringify(rest))) waarschuwingen.push(`${o.id} bevat "P.S."; vervang dit door een gewone zin, bijv. "Indien je … niet hebt kunnen berekenen, gebruik dan …".`); }
 
     // lesbrieven = voorvoegsel van de leerdoelcodes; niveaus uit de opgaven die ze gebruiken
     const niveaus = new Map(), leerjaren = new Map();

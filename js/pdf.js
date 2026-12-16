@@ -1,7 +1,7 @@
 // PDF-printversie van een toets, in de browser gemaakt (geen server, geen externe dienst).
 // De toets wordt in examenopmaak (dezelfde weergave als het voorbeeld) op A4-pagina's gezet,
 // met dezelfde indeling als de Word-export: voorblad, elke opgave op een nieuwe pagina,
-// "toets gaat door op de volgende pagina ►►►" op elke toetspagina behalve de laatste,
+// "toets gaat door op de volgende pagina ►►►" alleen op de een na laatste toetspagina,
 // één lege pagina, het bronnengedeelte met eigen paginanummers en de uitwerkbijlage.
 // Elke pagina wordt scherp (ca. 240 dpi) omgezet naar een afbeelding en met pdf-lib tot één PDF samengevoegd.
 (function () {
@@ -31,10 +31,14 @@
     .bron-fig { max-width:100%; max-height:820px; height:auto; display:block; }
     .fig-ontbreekt { border:1px dashed #b3261e; color:#b3261e; padding:10px; font-style:italic; }
     .bronopg { font-size:15px; font-weight:bold; margin:6px 0 6px; } .bronopg i { font-weight:bold; }
-    .vb-soort { font-size:18px; font-weight:bold; margin:0 0 4px; } .vb-klein { font-size:15px; margin:0 0 4px; }
-    .vb-vak { font-size:36px; font-weight:bold; margin:34px 0 10px; } .vb-titel { font-size:18px; margin:0 0 10px; }
-    .vb-tijd { font-size:16px; font-weight:bold; margin:0 0 4px; } .vb-versie { font-size:15px; margin:8px 0 4px; }
-    .vb-tekst p { margin:0 0 8px; } .vb-kop { font-weight:bold; margin:22px 0 6px; }
+    .vb { display:flex; flex-direction:column; }
+    .vb-rechts { text-align:right; margin-left:auto; width:60%; font-size:14px; line-height:1.45; }
+    .vb-soort { font-size:21px; font-weight:bold; } .vb-jaar { font-size:44px; font-weight:bold; line-height:1.1; margin:2px 0 14px; }
+    .vb-balk { background:#000; color:#fff; font-weight:bold; font-size:17px; text-align:right; padding:3px 10px; margin:16px 0 0; letter-spacing:.3px; }
+    .vb-titel { font-size:16px; font-weight:bold; margin:16px 0 4px; } .vb-stof { font-size:13.5px; }
+    .vb-bijl { margin:60px 0 0; }
+    .vb-tekst { margin-top:auto; font-size:13.5px; } .vb-tekst p { margin:0; } .vb-tekst p.ruim { margin-top:12px; }
+    .vb-kop { font-weight:bold; margin:16px 0 2px; }
     .einde { text-align:right; font-weight:bold; margin-top:26px; }
     .kop-groot { font-size:22px; font-weight:bold; margin:0 0 4px; }
     .naamklas { margin:16px 0 22px; }`;
@@ -57,29 +61,29 @@
     }
   }
 
+  // voorblad in de stijl van het centraal examen: rechts uitgelijnde kop, zwarte balk met het vak in wit, instructies onderaan
   function voorbladHtml(t, info, datumTijd) {
     const vb = { papier: 'lijntjespapier', hulpmiddelen: ['woordenboek Nederlands', 'niet-grafische rekenmachine'], extra: '', ...(t.voorblad || {}) };
     const hulp = [...(vb.hulpmiddelen || []), ...String(vb.extra || '').split(/\n/).map(x => x.trim()).filter(Boolean)];
     const p = s => `<p>${esc(s)}</p>`;
-    return `<div class="vb-soort">${esc(t.type === 'proef' ? 'Proeftoets' : (t.soort || 'Toets'))}</div>
-      <div class="vb-klein">${esc(t.leerjaar || t.niveau || '')}</div>
-      <div class="vb-klein">${esc([t.schooljaar, t.periode && 'periode ' + t.periode].filter(Boolean).join(' · '))}</div>
-      <div class="vb-vak">${esc((t.vak || 'economie').replace(/^./, c => c.toUpperCase()))}</div>
+    const kop = t.type === 'proef' ? 'Proeftoets' : (t.soort || 'Toets');
+    const regels = [[t.leerjaar || t.niveau, t.periode && 'periode ' + t.periode].filter(Boolean).join(' · '), ...datumTijd(t), `versie ${t.versie || 'A'}${t.duur ? ' · ' + t.duur + ' minuten' : ''}`, t.weging ? 'wegingsfactor ' + t.weging : ''].filter(Boolean);
+    return `<div class="vb" style="height:${RUIMTE - 2}px">
+      <div class="vb-rechts"><div class="vb-soort">${esc(kop)}</div><div class="vb-jaar">${esc(t.schooljaar || '')}</div>
+        ${regels.map(r => `<div>${esc(r)}</div>`).join('')}</div>
+      <div class="vb-balk">${esc((t.vak || 'economie').toLowerCase())}</div>
       <div class="vb-titel">${esc(t.titel)}</div>
-      ${datumTijd(t).map(r => `<div class="vb-tijd">${esc(r)}</div>`).join('')}
-      <div class="vb-versie"><b>Versie ${esc(t.versie || 'A')}</b>${t.duur ? ' · ' + esc(t.duur) + ' minuten' : ''}</div>
-      ${t.weging ? `<div class="vb-klein">Wegingsfactor: ${esc(t.weging)}</div>` : ''}
-      <div class="vb-tekst" style="margin-top:40px">
-        ${p(`Deze toets bestaat uit ${info.opgaven} opgaven met in totaal ${info.vragen} vragen. Voor deze toets zijn maximaal ${info.punten} punten te behalen.`)}
+      ${info.toetsstof ? `<div class="vb-stof">Toetsstof: ${esc(info.toetsstof)}</div>` : ''}
+      ${info.bijlage ? '<p class="vb-bijl">Bij deze toets hoort een uitwerkbijlage.</p>' : ''}
+      <div class="vb-tekst">
+        ${p(`Deze toets bestaat uit ${info.opgaven} opgaven met in totaal ${info.vragen} vragen.`)}${p(`Voor deze toets zijn maximaal ${info.punten} punten te behalen.`)}
         ${p('Voor elk vraagnummer staat hoeveel punten met een goed antwoord behaald kunnen worden.')}
-        ${p('Als bij een vraag een verklaring, uitleg of berekening gevraagd wordt, worden aan het antwoord geen punten toegekend als deze verklaring, uitleg of berekening ontbreekt.')}
-        ${p('Geef niet meer antwoorden (redenen, voorbeelden e.d.) dan er worden gevraagd. Als er bijvoorbeeld twee redenen worden gevraagd en je geeft meer dan twee redenen, dan worden alleen de eerste twee in de beoordeling meegeteld.')}
-        ${info.bronnen ? p('De tabellen en figuren waar de vragen naar verwijzen, staan in het bronnengedeelte achter in deze toets.') : ''}
-        ${info.bijlage ? p('Bij deze toets hoort een uitwerkbijlage.') : ''}
         ${t.taxonomie && t.taxonomie !== 'geen' ? p(`Achter het aantal punten staat tussen haakjes het ${t.taxonomie}-niveau van de vraag.`) : ''}
+        <p class="ruim">Als bij een vraag een verklaring, uitleg of berekening gevraagd wordt, worden aan het antwoord geen punten toegekend als deze verklaring, uitleg of berekening ontbreekt.</p>
+        <p class="ruim">Geef niet meer antwoorden (redenen, voorbeelden e.d.) dan er worden gevraagd. Als er bijvoorbeeld twee redenen worden gevraagd en je geeft meer dan twee redenen, dan worden alleen de eerste twee in de beoordeling meegeteld.</p>
+        ${info.bronnen ? '<p class="ruim">De tabellen en figuren waar de vragen naar verwijzen, staan in het bronnengedeelte achter in deze toets.</p>' : ''}
         <div class="vb-kop">Hulpmiddelen en papier</div>
-        ${vb.papier ? p('Papier: ' + vb.papier) : ''}${p('Toegestane hulpmiddelen: ' + (hulp.length ? hulp.join(', ') : 'geen'))}
-        ${info.toetsstof ? `<p style="margin-top:14px">Toetsstof: ${esc(info.toetsstof)}</p>` : ''}</div>`;
+        ${vb.papier ? p('Papier: ' + vb.papier) : ''}${p('Toegestane hulpmiddelen: ' + (hulp.length ? hulp.join(', ') : 'geen'))}</div></div>`;
   }
 
   // blokken per deel: { html, nieuw (nieuwe pagina), houd (bij het volgende blok houden) }
@@ -177,7 +181,7 @@
       const pags = [];
       const zet = blokken => { meet.innerHTML = ''; return verdeel(blokken, meet); };
       const toetsPag = await zet(delen.toets);
-      toetsPag.forEach((p, i) => pags.push(pagina(p, { code, nr: i + 1, van: toetsPag.length, door: i < toetsPag.length - 1 })));
+      toetsPag.forEach((p, i) => pags.push(pagina(p, { code, nr: i + 1, van: toetsPag.length, door: i === toetsPag.length - 2 })));
       if (delen.bronnen.length) {
         pags.push(pagina([], null)); // altijd één lege pagina tussen toets en bronnen
         const kop = { html: `<div class="kop-groot">Bronnen</div><p style="margin:0 0 18px">${esc(t.titel)} · versie ${esc(t.versie || 'A')}</p>` };

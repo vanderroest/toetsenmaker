@@ -2,8 +2,14 @@
 (function () {
   const C = window.TM_CONFIG;
 
+  // vergelijkingen (Qv = -0,2L + 7, TO = P × Q, MK ≥ 10) nooit over twee regels: de spaties erin worden vaste spaties
+  const TERM = String.raw`(?:€\s?)?(?:\d[\d.,]*%?[A-Za-zΔ∆²³']*|[A-Za-zΔ∆][A-Za-z0-9Δ∆_'’²³]*|\([^()\n]{1,40}\))`;
+  const OP = String.raw`\s*(?:=|≤|≥|≈|\+|-|−|–|×|\*|\/|·|:)\s*`;
+  const VGL = new RegExp(String.raw`(?<![\wÀ-ÿ])(?:[A-Za-zΔ∆][A-Za-z0-9Δ∆_'’]{0,6})\s*(?:=|≤|≥|≈)\s*[-−–+]?\s*${TERM}(?:${OP}[-−–]?${TERM})*`, 'g');
+  const vast = s => String(s ?? '').replace(VGL, m => m.replace(/ /g, '\u00a0'));
+
   function esc(s) {
-    return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+    return vast(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
       .replace(/&lt;(\/?)(sup|sub)&gt;/g, '<$1$2>')
       .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
   }
@@ -88,5 +94,5 @@
     return { html: `<section class="opgave">${kop}${ctx}${bronnen}${vragen}</section>`, bijlage, antwoord, nrEind, nummers: map };
   }
 
-  window.TM_RENDER = { esc, opgave, figuurUrl, figuurPad, bucketVan, hernummer };
+  window.TM_RENDER = { esc, vast, opgave, figuurUrl, figuurPad, bucketVan, hernummer };
 })();
