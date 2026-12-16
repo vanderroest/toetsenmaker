@@ -68,13 +68,20 @@
 
   const kantlijn = [{ type: D.TabStopType.LEFT, position: 560 }, { type: D.TabStopType.LEFT, position: 1000 }];
 
-  function voettekst(code) {
-    return new D.Footer({ children: [new D.Paragraph({ alignment: D.AlignmentType.RIGHT, children: [
+  const DOORGAAN = '§DOORGAAN§'; // wordt bij het downloaden vervangen door een Word-veld (zie download)
+  const DOORGAAN_TEKST = 'toets gaat door op de volgende pagina ►►►';
+  function voettekst(code, opties = {}) {
+    const kinderen = [];
+    if (opties.doorgaan) kinderen.push(new D.Paragraph({ alignment: D.AlignmentType.RIGHT, spacing: { after: 80 }, children: [new D.TextRun({ text: DOORGAAN, font: F, size: 20, bold: true })] }));
+    kinderen.push(new D.Paragraph({ alignment: D.AlignmentType.RIGHT, children: [
       new D.TextRun({ text: code + '    ', font: F, size: 16 }),
-      new D.TextRun({ children: [D.PageNumber.CURRENT, ' / ', D.PageNumber.TOTAL_PAGES], font: F, size: 16 })] })] });
+      new D.TextRun({ children: [D.PageNumber.CURRENT, ' / ', opties.perSectie ? D.PageNumber.TOTAL_PAGES_IN_SECTION : D.PageNumber.TOTAL_PAGES], font: F, size: 16 })] }));
+    return new D.Footer({ children: kinderen });
   }
-  const sectie = (children, code) => ({ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } },
-    footers: { default: voettekst(code) }, children });
+  const PAGINA = { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } };
+  const sectie = (children, code, opties = {}) => ({
+    properties: { ...(opties.nieuwePagina ? { type: D.SectionType.NEXT_PAGE } : {}), page: { ...PAGINA, ...(opties.herstart ? { pageNumbers: { start: 1 } } : {}) } },
+    footers: { default: opties.geenVoet ? new D.Footer({ children: [new D.Paragraph({ children: [] })] }) : voettekst(code, opties) }, children });
   const doc = secties => new D.Document({ styles: { default: { document: { run: { font: F, size: 21 } } } }, sections: secties });
 
   function voorblad(t, info) {
@@ -91,6 +98,7 @@
       P('Als bij een vraag een verklaring, uitleg of berekening gevraagd wordt, worden aan het antwoord geen punten toegekend als deze verklaring, uitleg of berekening ontbreekt.'),
       P('Geef niet meer antwoorden (redenen, voorbeelden e.d.) dan er worden gevraagd. Als er bijvoorbeeld twee redenen worden gevraagd en je geeft meer dan twee redenen, dan worden alleen de eerste twee in de beoordeling meegeteld.')
     ];
+    if (info.bronnen) regels.push(P('De tabellen en figuren waar de vragen naar verwijzen, staan in het bronnengedeelte achter in deze toets.'));
     if (info.bijlage) regels.push(P('Bij deze toets hoort een uitwerkbijlage.'));
     if (t.taxonomie !== 'geen') regels.push(P(`Achter het aantal punten staat tussen haakjes het ${t.taxonomie}-niveau van de vraag.`));
     if (info.toetsstof) regels.push(P('Toetsstof: ' + info.toetsstof, { before: 200 }));
@@ -100,7 +108,7 @@
   // items: [{opgave, bank, weggelaten}]
   async function maakToets(t, items, info) {
     const teller = { tabel: 0, figuur: 0 };
-    let nr = 1; const body = voorblad(t, info); const bijlage = []; const antwoord = [];
+    let nr = 1; const body = voorblad(t, info); const bijlage = []; const antwoord = []; const bronnen = [];
     let eerste = true;
     for (let i = 0; i < items.length; i++) {
       const { opgave: o, bank, weggelaten } = items[i];
@@ -109,10 +117,15 @@
       body.push(P([new D.TextRun({ text: `Opgave ${i + 1}  `, font: F, size: 26, bold: true }), new D.TextRun({ text: o.titel, font: F, size: 26, bold: true, italics: true })], { pageBreak: eerste, before: 240, after: 120, keepNext: true }));
       eerste = false;
       (d.context || []).forEach(c => body.push(P(R.hernummer(c, map), { indent: { left: 1000 } })));
+      // bronnen (tabellen en figuren) gaan naar het bronnenboekje achter de toets
+      const eigen = (d.bronnen || []).filter(b => !b.uitwerkbijlage);
+      if (eigen.length) {
+        bronnen.push(P([new D.TextRun({ text: `Opgave ${i + 1}  `, font: F, size: 24, bold: true }), new D.TextRun({ text: o.titel, font: F, size: 24, bold: true, italics: true })], { before: bronnen.length ? 360 : 0, after: 120, keepNext: true }));
+      }
       for (const b of d.bronnen || []) {
         if (b.uitwerkbijlage) { bijlage.push(...await bron(b, '', o, bank, map)); continue; }
         const soort = b.type === 'tabel' ? 'tabel' : 'figuur'; teller[soort]++;
-        body.push(...await bron(b, (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort], o, bank, map));
+        bronnen.push(...await bron(b, (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort], o, bank, map));
       }
       for (const v of d.vragen) {
         if (weg.has(v.nr)) continue;
@@ -132,7 +145,14 @@
     }
     body.push(P('einde ■', { align: D.AlignmentType.RIGHT, before: 400, bold: true }));
     const code = `${t.type === 'proef' ? 'PROEFTOETS' : 'TOETS'} · ${t.titel} · versie ${t.versie || 'A'}`;
-    const toetsDoc = doc([sectie(body, code)]);
+    // toets → altijd één lege pagina → bronnenboekje. Zo kunnen de bronnen bij dubbelzijdig printen los van de toets.
+    const secties = [sectie(body, code, { doorgaan: true, perSectie: true })];
+    if (bronnen.length) {
+      secties.push(sectie([P('', { after: 0 })], code, { nieuwePagina: true, geenVoet: true }));
+      secties.push(sectie([P('Bronnen', { size: 32, bold: true, after: 60 }), P(`${t.titel} · versie ${t.versie || 'A'}`, { after: 300 }), ...bronnen],
+        code + ' · bronnen', { nieuwePagina: true, herstart: true, perSectie: true }));
+    }
+    const toetsDoc = doc(secties);
     const bijlageDoc = bijlage.length ? doc([sectie([
       P('Uitwerkbijlage', { size: 32, bold: true, after: 120 }), P(t.titel + ' · versie ' + (t.versie || 'A'), { after: 200 }),
       P('Naam: ............................................................    Klas: ............', { after: 400 }), ...bijlage], code + ' · uitwerkbijlage')]) : null;
@@ -154,8 +174,33 @@
       tabel({ kop: ['', 'Punten', 'Aandeel'], rijen: som, breedtes: [5638, 2000, 2000] })], 'toetsmatrijs')]);
   }
 
+  // Vervangt de markering in de voettekst door het Word-veld
+  // { IF { PAGE } < { SECTIONPAGES } "toets gaat door op de volgende pagina ►►►" "" },
+  // zodat de pijltjes op elke pagina van de toets staan behalve op de laatste.
+  async function zetDoorgaanVeld(blob) {
+    const zip = await JSZip.loadAsync(blob);
+    const namen = Object.keys(zip.files).filter(n => /^word\/footer\d*\.xml$/.test(n));
+    let gewijzigd = false;
+    for (const n of namen) {
+      let xml = await zip.file(n).async('string');
+      const re = /<w:r>(<w:rPr>(?:(?!<\/w:rPr>).)*<\/w:rPr>)?<w:t[^>]*>§DOORGAAN§<\/w:t><\/w:r>/;
+      const m = xml.match(re); if (!m) continue;
+      const rPr = m[1] || '';
+      const r = inhoud => `<w:r>${rPr}${inhoud}</w:r>`;
+      const instr = t => r(`<w:instrText xml:space="preserve">${t}</w:instrText>`);
+      const fc = t => r(`<w:fldChar w:fldCharType="${t}"/>`);
+      const tekst = t => r(`<w:t xml:space="preserve">${t}</w:t>`);
+      const veld = (code, waarde) => fc('begin') + instr(` ${code} `) + fc('separate') + tekst(waarde) + fc('end');
+      const vervang = fc('begin') + instr(' IF ') + veld('PAGE', '') + instr(' &lt; ') + veld('SECTIONPAGES', '') +
+        instr(` "${DOORGAAN_TEKST}" "" `) + fc('separate') + tekst(DOORGAAN_TEKST) + fc('end');
+      xml = xml.replace(re, vervang); zip.file(n, xml); gewijzigd = true;
+    }
+    return gewijzigd ? zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) : blob;
+  }
+
   async function download(document, naam) {
-    const blob = await D.Packer.toBlob(document);
+    let blob = await D.Packer.toBlob(document);
+    if (window.JSZip) blob = await zetDoorgaanVeld(blob);
     const a = Object.assign(window.document.createElement('a'), { href: URL.createObjectURL(blob), download: naam });
     window.document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);

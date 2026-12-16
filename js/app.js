@@ -455,7 +455,8 @@
     const naam = s => `${t.type === 'proef' ? 'PROEFTOETS' : 'TOETS'} ${t.titel} versie ${t.versie || 'A'}${s ? ' - ' + s : ''}.docx`.replace(/[\\/:*?"<>|]/g, '-');
     st.textContent = 'Bezig met maken…';
     try {
-      const docs = await X.maakToets(t, items, { ...tl, bijlage, toetsstof });
+      const bronnen = items.some(it => (it.opgave.data.bronnen || []).some(b => !b.uitwerkbijlage));
+      const docs = await X.maakToets(t, items, { ...tl, bijlage, bronnen, toetsstof });
       if (w === 'toets' || w === 'alles') await X.download(docs.toetsDoc, naam(''));
       if ((w === 'bijlage' || w === 'alles') && docs.bijlageDoc) await X.download(docs.bijlageDoc, naam('uitwerkbijlage'));
       if (w === 'am' || w === 'alles') await X.download(docs.amDoc, naam('antwoordmodel'));
