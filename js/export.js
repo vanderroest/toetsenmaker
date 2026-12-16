@@ -235,7 +235,8 @@
   async function download(document, naam) {
     let blob = await D.Packer.toBlob(document);
     if (window.JSZip) blob = await zetDoorgaanVeld(blob);
-    const a = Object.assign(window.document.createElement('a'), { href: URL.createObjectURL(blob), download: naam });
+    // geen accenten in de bestandsnaam (sommige browsers maken van "Financiële" anders "download" zonder extensie)
+    const a = Object.assign(window.document.createElement('a'), { href: URL.createObjectURL(blob), download: naam.normalize('NFD').replace(/[\u0300-\u036f]/g, '') });
     window.document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }

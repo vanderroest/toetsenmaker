@@ -207,7 +207,7 @@
   }
 
   function bewaar(blob, naam) {
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: naam });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: naam.normalize('NFD').replace(/[\u0300-\u036f]/g, '') });
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
