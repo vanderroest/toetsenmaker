@@ -169,14 +169,23 @@
         code + ' · bronnen', { nieuwePagina: true, herstart: true, perSectie: true }));
     }
     const toetsDoc = doc(secties);
-    const bijlageDoc = bijlage.length ? doc([sectie([
-      P('Uitwerkbijlage', { size: 32, bold: true, after: 120 }), P(t.titel + ' · versie ' + (t.versie || 'A'), { after: 200 }),
-      P('Naam: ............................................................    Klas: ............', { after: 400 }), ...bijlage], code + ' · uitwerkbijlage')]) : null;
-    const amDoc = doc([sectie([
-      P('Antwoordmodel', { size: 32, bold: true, after: 120 }), P(`${t.titel} · versie ${t.versie || 'A'} · ${info.punten} punten`, { after: 120 }),
+    const bijlageInhoud = () => [P('Uitwerkbijlage', { size: 32, bold: true, after: 120 }), P(t.titel + ' · versie ' + (t.versie || 'A'), { after: 200 }),
+      P('Naam: ............................................................    Klas: ............', { after: 400 }), ...bijlage];
+    const bijlageDoc = bijlage.length ? doc([sectie(bijlageInhoud(), code + ' · uitwerkbijlage')]) : null;
+    // bij versie B: welke vraag in versie B hoort bij welke vraag in versie A (opgaven in omgekeerde volgorde)
+    const omzetting = info.omzetting && info.omzetting.length ? [
+      P('Versie B', { bold: true, before: 120, after: 60, keepNext: true }),
+      P('Versie B heeft dezelfde opgaven in omgekeerde volgorde. Vraagnummer in versie B = vraagnummer in dit antwoordmodel (versie A):', { after: 80, keepNext: true }),
+      P(info.omzetting.map(([b, a]) => `B${b} = A${a}`).join('   ·   '), { after: 200 })] : [];
+    const amInhoud = () => [P('Antwoordmodel', { size: 32, bold: true, after: 120 }), P(`${t.titel} · versie ${t.versie || 'A'} · ${info.punten} punten`, { after: 120 }),
       ...(t.taxonomie !== 'geen' ? [P(`Taxonomie: ${t.taxonomie}`)] : []),
-      P('Opmerkingen bij de vragen zijn bedoeld voor de docent.', { italics: true, after: 200 }), ...antwoord], code + ' · antwoordmodel')]);
-    return { toetsDoc, bijlageDoc, amDoc };
+      P('Opmerkingen bij de vragen zijn bedoeld voor de docent.', { italics: true, after: 200 }), ...omzetting, ...antwoord];
+    const amDoc = doc([sectie(amInhoud(), code + ' · antwoordmodel')]);
+    // één Word-bestand: toets (met bronnen en uitwerkbijlage) en daarachter het antwoordmodel
+    const combiDoc = doc([...secties,
+      ...(bijlage.length ? [sectie(bijlageInhoud(), code + ' · uitwerkbijlage', { nieuwePagina: true, herstart: true, perSectie: true })] : []),
+      sectie(amInhoud(), code + ' · antwoordmodel', { nieuwePagina: true, herstart: true, perSectie: true })]);
+    return { toetsDoc, bijlageDoc, amDoc, combiDoc };
   }
 
   function maakMatrijs(t, regels, totaal, mat) {
@@ -223,5 +232,5 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
-  window.TM_EXPORT = { maakToets, maakMatrijs, download };
+  window.TM_EXPORT = { maakToets, maakMatrijs, download, datumTijd };
 })();
