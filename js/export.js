@@ -151,7 +151,7 @@
         bronnen.push(...await bron(b, (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort], o, bank, map));
       }
       for (const v of d.vragen) {
-        if (weg.has(v.nr)) continue;
+        if (weg.has(v.nr)) { if (R.tussentekstBlijft(v.tussentekst)) body.push(P(R.hernummer(v.tussentekst, map), { indent: { left: 1000 }, before: 80 })); continue; }
         if (v.tussentekst) body.push(P(R.hernummer(v.tussentekst, map), { indent: { left: 1000 }, before: 80 }));
         const tax = t.taxonomie === 'RTTI' ? ` (${v.rtti})` : t.taxonomie === 'OBIT' ? ` (${v.obit})` : '';
         body.push(new D.Paragraph({ tabStops: kantlijn, indent: { left: 1000, hanging: 1000 }, spacing: { before: 120, after: 120 },

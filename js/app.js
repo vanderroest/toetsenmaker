@@ -232,7 +232,7 @@
           schooljaar: $('#t_jaar', v.el).value, map_id: ['alle', 'geen'].includes(S.mapKeuze) ? null : S.mapKeuze, aangemaakt_door: S.wie, bijgewerkt_door: S.wie });
         await db.log(S.wie, 'toets aangemaakt', t.id, { titel });
         S.filters[type] = { leerjaar: LEERJAREN.slice(0, 5).includes(lj) ? lj : '', vak: $('#t_vak', v.el).value, niv: LEERJAREN.slice(0, 5).includes(lj) ? lj.split(' ')[0] : '' };
-        v.sluit(); location.hash = `#/bank/${type}?kies=${t.id}`;
+        v.sluit(); location.hash = `#/toets/${t.id}?stap=1`; // eerst gegevens (en daarna eventueel de matrijs)
       } catch (e) { fout(e); }
     };
   }
@@ -291,7 +291,9 @@
     }));
     return { cel, overig };
   }
-  const celStatus = (doel, nu) => doel === null ? (nu > 0 ? 'extra' : '') : Math.abs(nu - doel) <= 1 ? 'ok' : 'af';
+  // op doel: afwijking hoogstens 1 punt bij een doel van 4 punten of meer, hoogstens een half punt bij kleinere doelen
+  const marge = doel => doel >= 4 ? 1 : 0.5;
+  const celStatus = (doel, nu) => doel === null ? (nu > 0 ? 'extra' : '') : Math.abs(nu - doel) <= marge(doel) + 1e-9 ? 'ok' : 'af';
   function matAfwijkingen(t, items) {
     const m = t.matrijs; if (!m || !m.aan) return 0;
     const g = gerealiseerd(t, items, m); let n = 0;
@@ -341,10 +343,10 @@
   const matDoelen = t => { const m = t.matrijs, d = {}; (m.rijlijst || []).forEach(r => matKolommen(t).forEach(k => { const p = doelPunten(m, r, k); if (p !== null) d[r + '|' + k] = p; })); return d; };
   // een opgave omzetten naar punten per matrijscel
   function voorstelVorm(t, o, id) {
-    const m = t.matrijs, rows = new Set(m.rijlijst || []);
-    return { id: id || o.id, vergelijkbaar: (o.data && o.data.vergelijkbaar) || [], vragen: o.data.vragen.map(v => {
+    const m = t.matrijs, rows = new Set(m.rijlijst || []), regels = R.weglaatRegels(o.data);
+    return { id: id || o.id, vergelijkbaar: (o.data && o.data.vergelijkbaar) || [], maxWeg: regels.maxWeg, vragen: o.data.vragen.map(v => {
       const kol = vraagKolom(t, v), rs = vraagRijen(v, m.rijen);
-      return { nr: v.nr, punten: v.punten, cellen: rs.length ? rs.map(r => [(rows.has(r) ? r : 'overig') + '|' + kol, v.punten / rs.length]) : [['overig|' + kol, v.punten]] };
+      return { nr: v.nr, punten: v.punten, vast: regels.vast.has(v.nr), cellen: rs.length ? rs.map(r => [(rows.has(r) ? r : 'overig') + '|' + kol, v.punten / rs.length]) : [['overig|' + kol, v.punten]] };
     }) };
   }
   // kandidaten uit de bank die bij vak, niveau en de rijen van de matrijs passen, met de gekozen uitsluitingen
@@ -468,7 +470,7 @@
       let binnen = 0, metDoel = 0;
       ov.rijen.forEach(r => r.cellen.forEach((c, i) => {
         if (c.doel === null) return; metDoel++;
-        if (Math.abs(c.nu - c.doel) <= 1) { binnen++; return; }
+        if (celStatus(c.doel, c.nu) === 'ok') { binnen++; return; }
         const k = r.sleutel + '|' + ov.kols[i], cel = `${r.label}${ov.kols[i] === 'punten' ? '' : ' · ' + ov.kols[i]}`;
         afw.push(c.nu < c.doel && (pool[k] || 0) < c.doel - 1 ? `${cel}: ${getal(c.nu)} van ${getal(c.doel)}p. In de bank is hiervoor met deze instellingen maar ${getal(pool[k] || 0)}p beschikbaar.`
           : `${cel}: ${getal(c.nu)} in plaats van ${getal(c.doel)}p. Met hele opgaven (en minimaal twee vragen per opgave) komt geen combinatie dichter bij de hele matrijs.`);
@@ -476,7 +478,7 @@
       const T = matTotaal(m);
       zet(`<h2>${ik('wand')} Voorstel</h2>
         <div class="cijfers" style="margin-bottom:12px;grid-template-columns:repeat(4,1fr)"><div class="cijfer"><span>Opgaven</span><b>${tl.opgaven}</b></div><div class="cijfer"><span>Vragen</span><b>${tl.vragen}</b></div>
-          <div class="cijfer"><span>Punten</span><b>${tl.punten}${T ? `<span style="display:inline;font-size:13px"> / ${getal(T)}</span>` : ''}</b></div><div class="cijfer"><span>Cellen binnen 1 punt</span><b>${binnen}<span style="display:inline;font-size:13px"> / ${metDoel}</span></b></div></div>
+          <div class="cijfer"><span>Punten</span><b>${tl.punten}${T ? `<span style="display:inline;font-size:13px"> / ${getal(T)}</span>` : ''}</b></div><div class="cijfer"><span>Cellen op doel</span><b>${binnen}<span style="display:inline;font-size:13px"> / ${metDoel}</span></b></div></div>
         ${uit.nieuw ? '' : '<div class="melding info">Er is geen ander voorstel gevonden dat even goed past; dit is weer het beste voorstel.</div>'}
         <div class="regels">${geordend.map((it, i) => { const d = it.opgave.data, pt = d.vragen.filter(q => !it.weggelaten.includes(q.nr)).reduce((a, q) => a + q.punten, 0);
           return `<div class="regel"><div class="hoofdtekst"><div class="titel">${i + 1}. ${esc(it.opgave.titel)} ${it.vast ? `<span class="lbl">${ik('pin')} vastgezet</span>` : ''}</div>
@@ -484,7 +486,7 @@
             <div class="meta">${esc(bijdrageTekst(t, it.opgave, it.weggelaten).join(' · '))}</div></div><b style="color:var(--kl-blauw)">${pt}p</b>
             <button class="knop ikoon" data-bekijk="${i}" title="Bekijken">${ik('eye')}</button></div>`; }).join('')}</div>
         <h3 style="margin-top:16px">Matrijs: voorstel / doel</h3><div style="overflow-x:auto">${matGrootHtml(t, geordend)}</div>
-        ${afw.length ? `<div class="melding" style="margin-top:10px"><b>Niet helemaal gehaald</b>${afw.map(a => `<div>${esc(a)}</div>`).join('')}</div>` : '<div class="melding info" style="margin-top:10px">Alle cellen van de matrijs zijn binnen 1 punt gehaald.</div>'}
+        ${afw.length ? `<div class="melding" style="margin-top:10px"><b>Niet helemaal gehaald</b>${afw.map(a => `<div>${esc(a)}</div>`).join('')}</div>` : '<div class="melding info" style="margin-top:10px">Alle cellen van de matrijs zijn op doel.</div>'}
         <p class="sub" style="font-size:13px">Controleer het voorstel altijd: bij weggelaten vragen kan een latere vraag naar een eerdere verwijzen.</p>
         <div class="knoppen" style="margin-top:14px;justify-content:space-between"><div class="knoppen"><button class="knop" id="o_terug">${ik('adjustments')} Opties wijzigen</button><button class="knop" id="o_ander">${ik('refresh')} Ander voorstel</button></div>
           <div class="knoppen"><button class="knop" data-sluit>Annuleren</button><button class="knop hoofd" id="o_neem">${ik('check')} Overnemen</button></div></div>`);
@@ -523,13 +525,45 @@
     } catch (e) { v.sluit(); fout(e); }
   }
 
+  // "Verdeel punten": totaal over de rijen en volgens een taxonomieverdeling in hele punten (of procenten) over de cellen zetten
+  const STANDAARD_TAX = { RTTI: { R: 10, T1: 40, T2: 30, I: 20 }, OBIT: { O: 10, B: 30, T: 40, I: 20 }, geen: { punten: 100 } };
+  function verdeelVenster(t, m, na) {
+    const rijen = m.rijlijst || [], kols = matKolommen(t);
+    if (!rijen.length) { venster('<h2>Nog geen rijen</h2><p>Voeg eerst hoofdstukken of leerdoelen toe aan de matrijs.</p><div class="knoppen"><button class="knop" data-sluit>Sluiten</button></div>'); return; }
+    const tax = STANDAARD_TAX[t.taxonomie] || STANDAARD_TAX.geen, gelijk = Math.round(1000 / rijen.length) / 10;
+    const v = venster(`<h2>${ik('chart-pie')} Verdeel punten</h2>
+      <p class="sub">De app verdeelt het totaal over de rijen en ${kols.length > 1 ? 'over de ' + t.taxonomie + '-niveaus' : 'zet de punten in de kolom'}, in hele ${m.invoer === 'procent' ? 'procenten' : 'punten'}. Ingevulde waarden worden overschreven; daarna kunt u alles nog aanpassen.</p>
+      <label class="veld" style="max-width:260px">Totaal aantal punten<input type="number" min="1" step="1" id="vd_tot" value="${matTotaal(m) || ''}"></label>
+      ${kols.length > 1 ? `<h3 style="margin:16px 0 6px;font-size:15px;color:var(--kl-blauw)">Verdeling over ${t.taxonomie} (%)</h3><div class="knoppen">${kols.map(k => `<label class="veld" style="width:90px">${k}<input type="number" min="0" step="1" data-vk="${k}" value="${tax[k] ?? 0}"></label>`).join('')}</div>` : ''}
+      <h3 style="margin:16px 0 6px;font-size:15px;color:var(--kl-blauw)">Aandeel per rij (%)</h3>
+      <div style="max-height:300px;overflow:auto">${rijen.map(r => `<div class="knoppen" style="justify-content:space-between;margin:3px 0"><span style="flex:1;font-size:14px">${esc(rijLabel(r, m.rijen))}</span><input type="number" min="0" step="1" data-vr="${esc(r)}" value="${gelijk}" style="width:80px"></div>`).join('')}</div>
+      <div id="vd_melding"></div>
+      <div class="knoppen" style="margin-top:16px;justify-content:flex-end"><button class="knop" data-sluit>Annuleren</button><button class="knop hoofd" id="vd_ok">Verdelen</button></div>`, { breed: true });
+    $('#vd_ok', v.el).onclick = () => {
+      const T = parseInt($('#vd_tot', v.el).value, 10);
+      if (!T || T < 1) { $('#vd_melding', v.el).innerHTML = '<div class="melding">Vul het totaal aantal punten in.</div>'; return; }
+      const kw = {}; kols.forEach(k => { const i = $(`[data-vk="${k}"]`, v.el); kw[k] = i ? Math.max(0, Number(i.value) || 0) : 1; });
+      const rw = {}; rijen.forEach(r => { rw[r] = Math.max(0, Number($(`[data-vr="${CSS.escape(r)}"]`, v.el).value) || 0); });
+      const sk = Object.values(kw).reduce((a, b) => a + b, 0), sr = Object.values(rw).reduce((a, b) => a + b, 0);
+      if (!sk || !sr) { $('#vd_melding', v.el).innerHTML = '<div class="melding">De percentages mogen niet allemaal 0 zijn.</div>'; return; }
+      const doel = m.invoer === 'procent' ? 100 : T;
+      // hele getallen die precies optellen tot het doel (grootste-restmethode)
+      const cellen = [];
+      rijen.forEach(r => kols.forEach(k => { const x = doel * (rw[r] / sr) * (kw[k] / sk); cellen.push({ r, k, x, v: Math.floor(x) }); }));
+      let rest = doel - cellen.reduce((a, c) => a + c.v, 0);
+      [...cellen].sort((a, b) => (b.x - b.v) - (a.x - a.v)).slice(0, rest).forEach(c => c.v++);
+      m.cellen = {}; cellen.forEach(c => { if (c.v > 0) (m.cellen[c.r] = m.cellen[c.r] || {})[c.k] = c.v; });
+      m.totaal = T; v.sluit(); na();
+    };
+  }
+
   async function waarschuwingen(t, items) {
     const uit = [];
     const ids = new Set(items.map(i => i.opgave.id));
     items.forEach(it => (it.opgave.data.vergelijkbaar || []).forEach(v => {
       if (ids.has(v.id) && it.opgave.id < v.id && v.score >= S.inst.drempel_lijkt) uit.push(`${it.opgave.id} en ${v.id} lijken sterk op elkaar (${komma(v.score.toFixed(2))}). Neem er maar één op.`);
     }));
-    const afw = matAfwijkingen(t, items); if (afw) uit.push(`Matrijs: ${afw} ${afw === 1 ? 'cel wijkt' : 'cellen wijken'} meer dan 1 punt af van het doel.`);
+    const afw = matAfwijkingen(t, items); if (afw) uit.push(`Matrijs: ${afw} ${afw === 1 ? 'cel wijkt' : 'cellen wijken'} te veel af van het doel.`);
     if (items.some(i => (i.opgave.flags || []).includes('figuur_ontbreekt'))) uit.push('Een of meer opgaven missen nog een figuur. In Word staat daar "[ Figuur ontbreekt ]".');
     if (t.type === 'toets' && t.leerjaar && items.length) {
       const proef = (await db.toetsen()).filter(x => x.type === 'proef' && x.leerjaar === t.leerjaar && x.schooljaar === t.schooljaar);
@@ -678,7 +712,7 @@
           ${!alleenLezen ? `<div class="knoppen" style="margin-top:12px"><select class="zoekveld" id="mRij" style="width:auto;max-width:420px"><option value="">${m.rijen === 'leerdoel' ? '+ Leerdoelen van een hoofdstuk toevoegen…' : '+ Hoofdstuk toevoegen…'}</option>
               ${keuze.map(gp => `<optgroup label="${esc(gp.lesbrief.titel)}">${gp.hoofdstukken.map(h => `<option value="${esc(h)}" ${m.rijen === 'hoofdstuk' && (m.rijlijst || []).includes(h) ? 'disabled' : ''}>${esc(gp.lesbrief.titel)} ${esc(h.split(' ')[1])}</option>`).join('')}</optgroup>`).join('')}</select></div>
             <div class="knoppen" style="margin-top:18px;justify-content:space-between;border-top:1px solid var(--lijn);padding-top:14px">
-              <div class="knoppen"><button class="knop" id="mSjabloon">${ik('device-floppy')} Opslaan als sectiesjabloon</button><button class="knop stil" id="mUit">${ik('table-off')} Matrijs niet gebruiken</button></div>
+              <div class="knoppen"><button class="knop" id="mVerdeel">${ik('chart-pie')} Verdeel punten</button><button class="knop" id="mSjabloon">${ik('device-floppy')} Opslaan als sectiesjabloon</button><button class="knop stil" id="mUit">${ik('table-off')} Matrijs niet gebruiken</button></div>
               <div class="knoppen"><button class="knop" id="mVoorstel">${ik('wand')} Stel toets voor</button><a class="knop hoofd" href="#/toets/${t.id}?stap=3">Verder: opgaven ${ik('arrow-right')}</a></div></div>` : ''}</div>`;
         if (alleenLezen) return;
         const na = () => { bewaarM(); tekenM(); tekenSamenvatting(); };
@@ -710,6 +744,7 @@
           m.rijen = naar; m.cellen = {}; na();
         };
         $('#mUit').onclick = () => { m.aan = false; na(); };
+        $('#mVerdeel').onclick = () => verdeelVenster(t, m, na);
         $('#mVoorstel').onclick = () => { S.voorstelOpenen = t.id; location.hash = `#/toets/${t.id}?stap=3`; };
         $('#mSjabloon').onclick = async () => {
           const naam = await invoer('Opslaan als sectiesjabloon', 'Naam van het sjabloon (bijv. SE2 havo 5)', `${t.soort || 'Toets'} ${t.leerjaar || ''}`.trim());
@@ -751,6 +786,9 @@
         $$('[data-vervang]', werk).forEach(b => b.onclick = () => { const i = +b.dataset.vervang; vervangVenster(t, items, i, nieuw => { const oud = items[i].opgave.id; items[i] = nieuw; if (vast.delete(oud)) bewaarVast(); na(); }); });
         $$('[data-v]', werk).forEach(cb => cb.onchange = () => {
           const [i, n] = cb.dataset.v.split('|').map(Number); const it = items[i];
+          const regels = R.weglaatRegels(it.opgave.data);
+          if (!cb.checked && regels.vast.has(n)) { cb.checked = true; venster('<h2>Deze vraag kan niet weg</h2><p>Een latere vraag in deze opgave bouwt voort op deze vraag (bijvoorbeeld een "Toon aan"-vraag of een verwijzing naar dit antwoord). Laat eerst de latere vraag weg, of houd beide vragen.</p><div class="knoppen"><button class="knop" data-sluit>Sluiten</button></div>'); return; }
+          if (!cb.checked && it.weggelaten.length >= regels.maxWeg) { cb.checked = true; venster(`<h2>Al genoeg vragen weggelaten</h2><p>Van deze opgave mag hoogstens de helft van de vragen weg (${regels.maxWeg} van ${it.opgave.data.vragen.length}); anders blijft er een lange context over voor te weinig vragen. Kies liever een andere opgave.</p><div class="knoppen"><button class="knop" data-sluit>Sluiten</button></div>`); return; }
           if (!cb.checked) { if (it.opgave.data.vragen.length - it.weggelaten.length <= 2) { cb.checked = true; venster('<h2>Minimaal twee vragen</h2><p>Een opgave houdt altijd minimaal twee vragen en de bijbehorende context.</p><div class="knoppen"><button class="knop" data-sluit>Sluiten</button></div>'); return; } it.weggelaten.push(n); }
           else it.weggelaten = it.weggelaten.filter(x => x !== n);
           na();

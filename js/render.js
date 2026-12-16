@@ -42,6 +42,26 @@
     return `<div class="bron${b.uitwerkbijlage ? ' bijlage' : ''}"><div class="bron-kop"><b>${b.uitwerkbijlage ? '' : label}</b> ${esc(titel)}</div>${inhoud}</div>`;
   }
 
+  // Regels voor het weglaten van losse vragen (gebruikt door het voorstel, de editor en de export):
+  // - de tussentekst van een weggelaten vraag blijft altijd staan (behalve een 'Tip'), want daar staan vaak gegevens;
+  // - een 'Toon aan'-vraag met nog vragen erna wordt niet weggelaten (latere vragen gebruiken de uitkomst);
+  // - een vraag waar een latere vraag naar verwijst ('vraag 3', 'je antwoord op de vorige vraag') wordt niet weggelaten;
+  // - per opgave wordt hoogstens de helft van de vragen weggelaten, en er blijven er altijd minstens twee.
+  const tussentekstBlijft = t => !!t && !/^\s*\(?tip\b/i.test(t);
+  function weglaatRegels(d) {
+    const vr = d.vragen || [], vast = new Set();
+    vr.forEach((v, i) => {
+      const later = vr.slice(i + 1);
+      if (later.length && /toon\b.{0,80}\baan\b/i.test(v.tekst)) vast.add(v.nr);
+      later.forEach((w, j) => {
+        const t = `${w.tussentekst || ''} ${w.tekst}`.toLowerCase();
+        if (new RegExp(`\\bvraag ${v.nr}\\b`).test(t)) vast.add(v.nr);
+        if (j === 0 && /vorige vraag|je antwoord op|het antwoord op|uitkomst van|gebruik je antwoord|je berekende|je hebt berekend|je (net )?berekend hebt|berekende uitkomst/.test(t)) vast.add(v.nr);
+      });
+    });
+    return { vast, maxWeg: Math.max(0, Math.min(Math.floor(vr.length / 2), vr.length - 2)) };
+  }
+
   /**
    * opts: { bank, nrStart=1, opgaveNr, tax='geen', weggelaten=[], antwoord=false, meta=false, teller={tabel,figuur}, bijlageApart=false }
    * geeft { html, bijlage, antwoord, nrEind, nummers }
@@ -69,7 +89,8 @@
         bronnen += bronHtml(b, o, bank, (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort], map);
       }
     });
-    const vragen = d.vragen.filter(v => !weg.has(v.nr)).map(v => {
+    const vragen = d.vragen.map(v => {
+      if (weg.has(v.nr)) return tussentekstBlijft(v.tussentekst) ? `<p class="ctx">${esc(hernummer(v.tussentekst, map))}</p>` : '';
       const tax = opts.tax === 'RTTI' ? ` (${v.rtti})` : opts.tax === 'OBIT' ? ` (${v.obit})` : '';
       // leerdoelen tonen met hun omschrijving, zonder code
       const ldNaam = c => (window.TM_LEERDOEL_NAAM && window.TM_LEERDOEL_NAAM(c)) || '';
@@ -94,5 +115,5 @@
     return { html: `<section class="opgave">${kop}${ctx}${bronnen}${vragen}</section>`, bijlage, antwoord, nrEind, nummers: map };
   }
 
-  window.TM_RENDER = { esc, vast, opgave, figuurUrl, figuurPad, bucketVan, hernummer };
+  window.TM_RENDER = { esc, vast, weglaatRegels, tussentekstBlijft, opgave, figuurUrl, figuurPad, bucketVan, hernummer };
 })();

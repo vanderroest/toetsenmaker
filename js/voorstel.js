@@ -16,7 +16,8 @@
   function voorbereiden(inv) {
     const sleutels = new Map(); const idx = k => { if (!sleutels.has(k)) sleutels.set(k, sleutels.size); return sleutels.get(k); };
     Object.keys(inv.doelen).forEach(idx);
-    const prep = o => ({ id: o.id, bron: o, vragen: o.vragen.map(v => ({ nr: v.nr, punten: v.punten, cellen: v.cellen.map(([k, p]) => [idx(k), p]) })),
+    const prep = o => ({ id: o.id, bron: o, maxWeg: o.maxWeg ?? Math.max(0, Math.min(Math.floor(o.vragen.length / 2), o.vragen.length - 2)),
+      vragen: o.vragen.map(v => ({ nr: v.nr, punten: v.punten, vast: !!v.vast, cellen: v.cellen.map(([k, p]) => [idx(k), p]) })),
       verg: new Map((o.vergelijkbaar || []).map(v => [v.id, v.score])) });
     const kand = inv.kandidaten.map(prep), vast = (inv.vast || []).map(o => ({ ...prep(o), weg: new Set(o.weggelaten || []), vast: true }));
     const n = sleutels.size, doel = new Float64Array(n), gewicht = new Float64Array(n);
@@ -39,6 +40,8 @@
       for (let i = 0; i < P.n; i++) { const d = R[i] - P.doel[i]; k += P.gewicht[i] * d * d; }
       if (inv.totaal) k += 0.5 * (punten - inv.totaal) ** 2;
       k += 25 * buiten(sel.length, omin, omax) ** 2 + 4 * buiten(vragen, vmin, vmax) ** 2;
+      // voorkeur voor minder, grotere opgaven (zoals in echte toetsen): kleine straf per opgave, extra voor opgaven met minder dan 3 vragen
+      sel.forEach(s => { k += 0.8; if (s.o.vragen.length - s.weg.size < 3) k += 1.5; });
       return k;
     }
     return { kosten, vector };
@@ -60,7 +63,7 @@
       for (;;) {
         let beter = null;
         o.vragen.forEach(v => {
-          const w = new Set(weg); if (w.has(v.nr)) w.delete(v.nr); else { if (o.vragen.length - w.size <= 2) return; w.add(v.nr); }
+          const w = new Set(weg); if (w.has(v.nr)) w.delete(v.nr); else { if (v.vast || w.size >= o.maxWeg || o.vragen.length - w.size <= 2) return; w.add(v.nr); }
           const k = kosten([...rest, { o, weg: w }]); if (k < best - 1e-9) { best = k; beter = w; }
         });
         if (!beter) return { o, weg, k: best };
@@ -122,7 +125,7 @@
       let weg = new Set(), best = rek.kosten([...rest, { o: c, weg }]);
       if (inv.losseVragen) for (;;) {
         let beter = null;
-        c.vragen.forEach(v => { if (weg.has(v.nr) || c.vragen.length - weg.size <= 2) return; const w = new Set(weg); w.add(v.nr); const k = rek.kosten([...rest, { o: c, weg: w }]); if (k < best - 1e-9) { best = k; beter = w; } });
+        c.vragen.forEach(v => { if (weg.has(v.nr) || v.vast || weg.size >= c.maxWeg || c.vragen.length - weg.size <= 2) return; const w = new Set(weg); w.add(v.nr); const k = rek.kosten([...rest, { o: c, weg: w }]); if (k < best - 1e-9) { best = k; beter = w; } });
         if (!beter) break; weg = beter;
       }
       uit.push({ id: c.id, weggelaten: [...weg].sort((a, b) => a - b), kosten: best, verschil: best - nu });
