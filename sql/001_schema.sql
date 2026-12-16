@@ -282,3 +282,21 @@ create policy "toetsenmaker figuren uploaden" on storage.objects for insert to a
   with check (bucket_id in ('tm-toets','tm-proef'));
 create policy "toetsenmaker figuren bijwerken" on storage.objects for update to anon, authenticated
   using (bucket_id in ('tm-toets','tm-proef'));
+
+-- 16-12-2026: optionele toetsmatrijs per toets en sectiesjablonen
+alter table toetsenmaker.toetsen add column if not exists matrijs jsonb;
+create table if not exists toetsenmaker.matrijs_sjablonen (
+  id uuid primary key default gen_random_uuid(),
+  naam text not null,
+  vak text,
+  leerjaar text,
+  matrijs jsonb not null,
+  aangemaakt_door text,
+  aangemaakt_op timestamptz not null default now()
+);
+alter table toetsenmaker.matrijs_sjablonen enable row level security;
+grant select, insert, update, delete on toetsenmaker.matrijs_sjablonen to anon, authenticated;
+create policy lezen on toetsenmaker.matrijs_sjablonen for select to anon, authenticated using (true);
+create policy toevoegen on toetsenmaker.matrijs_sjablonen for insert to anon, authenticated with check (true);
+create policy bijwerken on toetsenmaker.matrijs_sjablonen for update to anon, authenticated using (true) with check (true);
+create policy verwijderen on toetsenmaker.matrijs_sjablonen for delete to anon, authenticated using (true);

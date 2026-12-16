@@ -179,7 +179,7 @@
     return { toetsDoc, bijlageDoc, amDoc };
   }
 
-  function maakMatrijs(t, regels, totaal) {
+  function maakMatrijs(t, regels, totaal, mat) {
     const kop = ['Vraag', 'Punten', 'Leerdoel(en)', 'Hoofdstuk', 'RTTI', 'OBIT'];
     const rows = [kop, ...regels.map(r => [String(r.nr), String(r.punten), r.leerdoelen.join(', '), r.hoofdstukken.join(', '), r.rtti, r.obit])];
     const samen = {};
@@ -187,7 +187,8 @@
     const som = Object.entries(samen).sort().map(([k, v]) => [k, String(v), Math.round(100 * v / totaal) + '%']);
     return doc([sectie([P('Toetsmatrijs', { size: 32, bold: true }), P(t.titel + ' · versie ' + (t.versie || 'A'), { after: 200 }),
       tabel({ kop: rows[0], rijen: rows.slice(1), breedtes: [900, 900, 3638, 1800, 1200, 1200] }), P('', {}), P('Samenvatting', { bold: true, before: 200 }),
-      tabel({ kop: ['', 'Punten', 'Aandeel'], rijen: som, breedtes: [5638, 2000, 2000] })], 'toetsmatrijs')]);
+      tabel({ kop: ['', 'Punten', 'Aandeel'], rijen: som, breedtes: [5638, 2000, 2000] }),
+      ...(mat ? [P('Matrijs: gekozen / doel (punten)', { bold: true, before: 300 }), tabel({ kop: mat.kop, rijen: mat.rijen, breedtes: [W - (mat.kop.length - 1) * 1100, ...mat.kop.slice(1).map(() => 1100)] })] : [])], 'toetsmatrijs')]);
   }
 
   // Vervangt de markering in de voettekst door het Word-veld

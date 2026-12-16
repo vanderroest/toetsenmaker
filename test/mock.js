@@ -1,7 +1,7 @@
 // Testdatabase in het geheugen (alleen voor lokaal testen: test/demo.html). Bootst de regels van de echte database na.
 window.TM_DB_MOCK = function () {
   const T = { instellingen: [{ sleutel: 'drempel_dubbel', waarde: 0.8 }, { sleutel: 'drempel_lijkt', waarde: 0.55 }, { sleutel: 'minuten_per_punt', waarde: 2 }],
-    lesbrieven: [], hoofdstukken: [], leerdoelen: [], opgaven_toets: [], opgaven_proef: [], opgave_versies: [], mappen: [], toetsen: [], toets_opgaven: [], logboek: [] };
+    lesbrieven: [], hoofdstukken: [], leerdoelen: [], opgaven_toets: [], opgaven_proef: [], opgave_versies: [], mappen: [], sjablonen: [], toetsen: [], toets_opgaven: [], logboek: [] };
   const fig = new Map();
   const uuid = () => crypto.randomUUID();
   const key = { lesbrieven: r => r.code, leerdoelen: r => r.code, opgaven_toets: r => r.id, opgaven_proef: r => r.id, hoofdstukken: r => r.lesbrief_code + '|' + r.nummer, instellingen: r => r.sleutel };
@@ -60,6 +60,10 @@ window.TM_DB_MOCK = function () {
       t.status = 'vrijgegeven'; return n;
     },
     async vergelijk() { return []; },
+    async sjablonen() { return kopie(T.sjablonen); },
+    async nieuwSjabloon(r) { const x = { id: uuid(), aangemaakt_op: new Date().toISOString(), ...kopie(r) }; T.sjablonen.push(x); return kopie(x); },
+    async hernoemSjabloon(id, naam) { T.sjablonen.find(x => x.id === id).naam = naam; },
+    async verwijderSjabloon(id) { T.sjablonen = T.sjablonen.filter(x => x.id !== id); },
     async mappen() { return kopie(T.mappen); },
     async nieuweMap(naam, parent_id) { const m = { id: uuid(), naam, parent_id }; T.mappen.push(m); return m; },
     async hernoemMap(id, naam) { T.mappen.find(m => m.id === id).naam = naam; },
