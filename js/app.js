@@ -422,7 +422,6 @@
           ${cb('losse', 'Losse vragen mogen worden weggelaten (een opgave houdt altijd minimaal twee vragen)')}
           ${cb('recent', 'Geen opgaven die dit of vorig schooljaar al in een andere ' + (t.type === 'toets' ? 'toets' : 'proeftoets') + ' staan')}
           ${t.type === 'toets' ? cb('proefklas', 'Geen opgaven die lijken op een opgave uit een proeftoets van dit leerjaar') : ''}
-          ${cb('figuur', 'Geen opgaven waarvan een figuur nog ontbreekt')}
           ${cb('adapt', 'Geen opgaven die in Adapt staan')}</div>
         <div class="melding info" style="margin-top:12px">${vastItems.length ? `${vastItems.length} vastgezette ${vastItems.length === 1 ? 'opgave blijft' : 'opgaven blijven'} staan. ` : ''}${items.length - vastItems.length ? `De ${items.length - vastItems.length} andere ${items.length - vastItems.length === 1 ? 'opgave' : 'opgaven'} in de toets ${items.length - vastItems.length === 1 ? 'wordt' : 'worden'} vervangen als u het voorstel overneemt. Zet een opgave vast met het speldje om hem te houden.` : 'De gekozen opgaven komen in de toets als u het voorstel overneemt.'}</div>
         <div class="knoppen" style="margin-top:16px;justify-content:flex-end"><button class="knop" data-sluit>Annuleren</button><button class="knop hoofd" id="o_start">${ik('wand')} Stel voor</button></div>`;
