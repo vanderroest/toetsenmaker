@@ -17,7 +17,7 @@
 
   const LEERJAREN = ['havo 4', 'havo 5', 'vwo 4', 'vwo 5', 'vwo 6', 'klas 1', 'klas 2', 'klas 3'];
   const FLAGTEKST = {
-    figuur_ontbreekt: 'figuur ontbreekt', staat_in_adapt: 'staat in Adapt', antwoordmodel_gecorrigeerd: 'antwoordmodel gecorrigeerd',
+    figuur_ontbreekt: 'figuur ontbreekt', staat_in_adapt: 'staat in Adapt', examenopgave: 'examenopgave', antwoordmodel_gecorrigeerd: 'antwoordmodel gecorrigeerd',
     controle_gewenst: 'controle gewenst', puntentelling_aangepast: 'puntentelling aangepast', vraag_gereconstrueerd: 'vraag gereconstrueerd',
     toelichting: 'toelichting', dubbel: 'vrijwel gelijk aan andere opgave', lijkt_sterk: 'lijkt op andere opgave', nieuw: 'nieuw'
   };
@@ -62,6 +62,23 @@
   const ldHoofdstuk = code => { const l = S.leerdoelen.get(code); return l && l.lesbrief_code && l.hoofdstuk ? `${l.lesbrief_code} H${l.hoofdstuk}` : null; };
   const lesbriefTitel = code => (S.lesbrieven.find(l => l.code === code) || {}).titel || code;
   const schooljaarNu = () => { const d = new Date(), j = d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1; return `${j}-${j + 1}`; };
+  // Markering van toetsopgaven (17-12-2026): een opgave uit een afgenomen toets is drie schooljaren gemarkeerd.
+  // Gemarkeerde opgaven worden niet automatisch voorgesteld; handmatig kiezen kan, met een waarschuwing.
+  const MARKEER_JAREN = 3;
+  const schooljaarVan = d => { const x = new Date(d), j = x.getMonth() >= 7 ? x.getFullYear() : x.getFullYear() - 1; return j; };
+  async function markeringen(behalveToets) {
+    const nu = schooljaarVan(new Date()), map = new Map();
+    const ts = (await db.toetsen()).filter(x => x.type === 'toets' && x.id !== behalveToets && x.afgenomen_op && ['afgenomen', 'vrijgegeven', 'gearchiveerd'].includes(x.status) && nu - schooljaarVan(x.afgenomen_op) < MARKEER_JAREN);
+    if (!ts.length) return map;
+    (await db.toetsOpgavenVan(ts.map(x => x.id))).forEach(r => {
+      if (!r.opgave_toets_id) return;
+      const t = ts.find(x => x.id === r.toets_id), j = schooljaarVan(t.afgenomen_op) + MARKEER_JAREN;
+      if (!map.has(r.opgave_toets_id)) map.set(r.opgave_toets_id, []);
+      map.get(r.opgave_toets_id).push({ titel: t.titel, datum: t.afgenomen_op, vrij: `${j}-${j + 1}` });
+    });
+    return map;
+  }
+  const markeringTekst = m => m.map(x => `${esc(x.titel)} (afgenomen ${datumTekst(x.datum)})`).join(', ') + `. Vrij vanaf schooljaar ${m.map(x => x.vrij).sort().pop()}.`;
   const datumTekst = s => s ? new Date(s).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const komma = x => String(x).replace('.', ',');
 
@@ -338,13 +355,13 @@
 
   // ---------- automatisch voorstel uit de matrijs (js/voorstel.js) ----------
   const V = window.TM_VOORSTEL;
-  const VOORSTEL_STANDAARD = { omin: '', omax: '', vmin: '', vmax: '', losse: true, recent: true, proefklas: true, figuur: true, adapt: false };
+  const VOORSTEL_STANDAARD = { omin: '', omax: '', vmin: '', vmax: '', losse: true, recent: true, proefklas: true, figuur: true, adapt: false, examen: '' };
   const vorigSchooljaar = sj => { const m = /^(\d{4})-(\d{4})$/.exec(sj || ''); return m ? `${+m[1] - 1}-${+m[2] - 1}` : ''; };
   const matDoelen = t => { const m = t.matrijs, d = {}; (m.rijlijst || []).forEach(r => matKolommen(t).forEach(k => { const p = doelPunten(m, r, k); if (p !== null) d[r + '|' + k] = p; })); return d; };
   // een opgave omzetten naar punten per matrijscel
   function voorstelVorm(t, o, id) {
     const m = t.matrijs, rows = new Set(m.rijlijst || []), regels = R.weglaatRegels(o.data);
-    return { id: id || o.id, vergelijkbaar: (o.data && o.data.vergelijkbaar) || [], maxWeg: regels.maxWeg, vragen: o.data.vragen.map(v => {
+    return { id: id || o.id, examen: (o.flags || []).includes('examenopgave'), vergelijkbaar: (o.data && o.data.vergelijkbaar) || [], maxWeg: regels.maxWeg, vragen: o.data.vragen.map(v => {
       const kol = vraagKolom(t, v), rs = vraagRijen(v, m.rijen);
       return { nr: v.nr, punten: v.punten, vast: regels.vast.has(v.nr), cellen: rs.length ? rs.map(r => [(rows.has(r) ? r : 'overig') + '|' + kol, v.punten / rs.length]) : [['overig|' + kol, v.punten]] };
     }) };
@@ -365,19 +382,21 @@
       });
       recentAantal = uitsluiten.size;
     }
+    const gemarkeerd = t.type === 'toets' ? await markeringen(t.id) : new Map();
     const lijst = (await bankLijst(t.type)).filter(o => o.vak === t.vak && (!t.niveau || (o.niveau || []).some(n => n.startsWith(t.niveau)))
       && (m.rijen === 'leerdoel' ? o.leerdoelen.some(c => rows.has(c)) : o.hoofdstukken.some(h => rows.has(h)))
-      && !uitsluiten.has(o.id)
+      && !uitsluiten.has(o.id) && !gemarkeerd.has(o.id)
       && !(opt.figuur && (o.flags || []).includes('figuur_ontbreekt'))
       && !(opt.adapt && (o.flags || []).includes('staat_in_adapt'))
       && !(proefIds.size && (o.vergelijkbaar || []).some(v => proefIds.has(v.id) && v.score >= S.inst.drempel_lijkt)));
     const vol = await volledige(t.type, lijst.map(o => o.id));
-    return { kandidaten: vol.map(o => voorstelVorm(t, o)), recentAantal };
+    return { kandidaten: vol.map(o => voorstelVorm(t, o)), recentAantal, gemarkeerd: gemarkeerd.size };
   }
   const getalOf = x => { const n = parseInt(x, 10); return Number.isFinite(n) && n > 0 ? n : null; };
   function voorstelInvoer(t, opt, kand, vast, extra = {}) {
     return { kandidaten: kand, vast, doelen: matDoelen(t), totaal: matTotaal(t.matrijs) || null,
       opgaven: [getalOf(opt.omin), getalOf(opt.omax)], vragen: [getalOf(opt.vmin), getalOf(opt.vmax)],
+      examen: opt.examen === '' || opt.examen == null ? null : Math.max(0, parseInt(opt.examen, 10) || 0),
       losseVragen: !!opt.losse, drempel: S.inst.drempel_lijkt, ...extra };
   }
   // volgorde in de toets: naar de eerste matrijsrij waar de opgave de meeste punten in heeft
@@ -417,17 +436,19 @@
         <p>De app zoekt in de ${t.type === 'toets' ? 'toetsbank' : 'proefbank'} de combinatie van opgaven die uw matrijs (${getal(matTotaal(m))} punten) het best vult. U kunt het voorstel daarna nog aanpassen.</p>
         <div class="raster" style="grid-template-columns:repeat(2,minmax(0,1fr))">
           <div class="veld">Aantal opgaven (optioneel)<div>van ${nr('omin', 'min')} tot ${nr('omax', 'max')}</div></div>
-          <div class="veld">Aantal vragen (optioneel)<div>van ${nr('vmin', 'min')} tot ${nr('vmax', 'max')}</div></div></div>
+          <div class="veld">Aantal vragen (optioneel)<div>van ${nr('vmin', 'min')} tot ${nr('vmax', 'max')}</div></div>
+          <div class="veld">Aantal examenopgaven (optioneel)<div><input type="number" min="0" step="1" id="o_examen" value="${esc(opt.examen)}" placeholder="vrij" style="width:90px"> <span class="sub">opgaven uit een centraal examen; leeg = geen voorkeur, 0 = geen</span></div></div></div>
         <div style="margin-top:10px">
           ${cb('losse', 'Losse vragen mogen worden weggelaten (een opgave houdt altijd minimaal twee vragen)')}
           ${cb('recent', 'Geen opgaven die dit of vorig schooljaar al in een andere ' + (t.type === 'toets' ? 'toets' : 'proeftoets') + ' staan')}
+          ${t.type === 'toets' ? '<p class="sub" style="margin:6px 0">Opgaven uit toetsen die in de afgelopen drie schooljaren zijn afgenomen, zijn gemarkeerd en worden nooit voorgesteld. U kunt ze wel zelf kiezen in de vraagbank.</p>' : ''}
           ${t.type === 'toets' ? cb('proefklas', 'Geen opgaven die lijken op een opgave uit een proeftoets van dit leerjaar') : ''}
           ${cb('adapt', 'Geen opgaven die in Adapt staan')}</div>
         <div class="melding info" style="margin-top:12px">${vastItems.length ? `${vastItems.length} vastgezette ${vastItems.length === 1 ? 'opgave blijft' : 'opgaven blijven'} staan. ` : ''}${items.length - vastItems.length ? `De ${items.length - vastItems.length} andere ${items.length - vastItems.length === 1 ? 'opgave' : 'opgaven'} in de toets ${items.length - vastItems.length === 1 ? 'wordt' : 'worden'} vervangen als u het voorstel overneemt. Zet een opgave vast met het speldje om hem te houden.` : 'De gekozen opgaven komen in de toets als u het voorstel overneemt.'}</div>
         <div class="knoppen" style="margin-top:16px;justify-content:flex-end"><button class="knop" data-sluit>Annuleren</button><button class="knop hoofd" id="o_start">${ik('wand')} Stel voor</button></div>`;
     };
     const leesOpties = () => {
-      ['omin', 'omax', 'vmin', 'vmax'].forEach(k => { opt[k] = $('#o_' + k, v.el).value; });
+      ['omin', 'omax', 'vmin', 'vmax', 'examen'].forEach(k => { opt[k] = $('#o_' + k, v.el).value; });
       ['losse', 'recent', 'proefklas', 'figuur', 'adapt'].forEach(k => { const c = $('#o_' + k, v.el); if (c) opt[k] = c.checked; });
       m.opties = { ...opt }; db.bewaarToets(t.id, { matrijs: m }).catch(fout);
     };
@@ -709,7 +730,7 @@
             <tr class="totaal"><td>Totaal</td>${kols.map(k => `<td><b>${getal(invoerSom(k))}${eenheid}</b></td>`).join('')}<td><b>${getal(kols.reduce((a, k) => a + invoerSom(k), 0))}${eenheid}</b>${m.invoer === 'procent' ? ` <span class="sub">(${getal(tot)}p)</span>` : ''}</td><td></td></tr>
           </table></div>
           ${!alleenLezen ? `<div class="knoppen" style="margin-top:12px"><select class="zoekveld" id="mRij" style="width:auto;max-width:420px"><option value="">${m.rijen === 'leerdoel' ? '+ Leerdoelen van een hoofdstuk toevoegen…' : '+ Hoofdstuk toevoegen…'}</option>
-              ${keuze.map(gp => `<optgroup label="${esc(gp.lesbrief.titel)}">${gp.hoofdstukken.map(h => `<option value="${esc(h)}" ${m.rijen === 'hoofdstuk' && (m.rijlijst || []).includes(h) ? 'disabled' : ''}>${esc(gp.lesbrief.titel)} ${esc(h.split(' ')[1])}</option>`).join('')}</optgroup>`).join('')}</select></div>
+              ${keuze.map(gp => `<optgroup label="${esc(gp.lesbrief.titel)}"><option value="boek:${esc(gp.hoofdstukken.join('||'))}">${esc(gp.lesbrief.titel)}: heel boek (alle hoofdstukken)</option>${gp.hoofdstukken.map(h => `<option value="${esc(h)}" ${m.rijen === 'hoofdstuk' && (m.rijlijst || []).includes(h) ? 'disabled' : ''}>${esc(gp.lesbrief.titel)} ${esc(h.split(' ')[1])}</option>`).join('')}</optgroup>`).join('')}</select></div>
             <div class="knoppen" style="margin-top:18px;justify-content:space-between;border-top:1px solid var(--lijn);padding-top:14px">
               <div class="knoppen"><button class="knop" id="mVerdeel">${ik('chart-pie')} Verdeel punten</button><button class="knop" id="mSjabloon">${ik('device-floppy')} Opslaan als sectiesjabloon</button><button class="knop stil" id="mUit">${ik('table-off')} Matrijs niet gebruiken</button></div>
               <div class="knoppen"><button class="knop" id="mVoorstel">${ik('wand')} Stel toets voor</button><a class="knop hoofd" href="#/toets/${t.id}?stap=3">Verder: opgaven ${ik('arrow-right')}</a></div></div>` : ''}</div>`;
@@ -723,7 +744,8 @@
         $$('[data-weg]', werk).forEach(b => b.onclick = () => { m.rijlijst = m.rijlijst.filter(x => x !== b.dataset.weg); delete m.cellen?.[b.dataset.weg]; na(); });
         $('#mRij').onchange = e => {
           const h = e.target.value; if (!h) return;
-          const nieuw = m.rijen === 'leerdoel' ? leerdoelenVan(h) : [h];
+          const hfs = h.startsWith('boek:') ? h.slice(5).split('||') : [h];
+          const nieuw = m.rijen === 'leerdoel' ? hfs.flatMap(leerdoelenVan) : hfs;
           m.rijlijst = [...new Set([...(m.rijlijst || []), ...nieuw])]; na();
         };
         $('#mTotaal').onchange = e => { m.totaal = e.target.value ? Math.max(1, parseInt(e.target.value, 10)) : null; na(); };
@@ -836,9 +858,8 @@
         <div class="knoppen"><button class="knop hoofd" data-x="alles">${ik('download')} Alles downloaden</button><button class="knop" data-x="toets">${ik('file-text')} Toets</button>${bijlage ? `<button class="knop" data-x="bijlage">${ik('file')} Uitwerkbijlage</button>` : ''}<button class="knop" data-x="am">${ik('checklist')} Antwoordmodel</button><button class="knop" data-x="matrijs">${ik('table')} Toetsmatrijs</button></div>
         <p id="xstatus" class="sub"></p></div>
         <div class="paneel" style="margin-top:16px"><h2>Afronden</h2>
-        ${!alleenLezen ? `<p class="sub">Na de afname legt u de ${bank === 'toets' ? 'toets' : 'proeftoets'} vast. Daarna kan hij niet meer worden gewijzigd.${bank === 'toets' ? ' De opgaven kunt u daarna vrijgeven voor de proefbank.' : ''}</p>
+        ${!alleenLezen ? `<p class="sub">Na de afname legt u de ${bank === 'toets' ? 'toets' : 'proeftoets'} vast. Daarna kan hij niet meer worden gewijzigd.${bank === 'toets' ? ' De opgaven worden dan drie schooljaren gemarkeerd: het voorstel kiest ze in die tijd niet.' : ''}</p>
           <div class="knoppen"><button class="knop" id="afgenomen" ${items.length ? '' : 'disabled'}>${ik('calendar-check')} Markeer als afgenomen</button></div>` : ''}
-        ${bank === 'toets' && ['afgenomen', 'vrijgegeven'].includes(t.status) && items.some(i => !i.archief) ? `<div class="knoppen"><button class="knop" id="vrijgeven">${ik('arrow-forward-up')} Vrijgeven naar proefbank</button></div>` : ''}
         <div class="knoppen" style="margin-top:14px;border-top:1px solid var(--lijn);padding-top:14px"><button class="knop" id="dupliceer">${ik('copy')} Dupliceren</button>
         ${!alleenLezen ? `<button class="knop" id="archiveer">${ik('archive')} Archiveren</button><button class="knop gevaar" id="verwijder">${ik('trash')} Verwijderen</button>` : ''}</div></div>`;
       $$('[data-x]', werk).forEach(b => b.onclick = () => exporteer(t, items, b.dataset.x));
@@ -849,10 +870,9 @@
       };
       if ($('#afgenomen')) $('#afgenomen').onclick = async () => {
         const datum = t.datum || new Date().toISOString().slice(0, 10);
-        if (!await bevestig('Markeer als afgenomen', `De ${bank === 'toets' ? 'toets' : 'proeftoets'} wordt vastgelegd als afgenomen op ${datumTekst(datum)}. Daarna kan hij niet meer worden gewijzigd, wel gedownload.`, 'Markeren als afgenomen')) return;
+        if (!await bevestig('Markeer als afgenomen', `De ${bank === 'toets' ? 'toets' : 'proeftoets'} wordt vastgelegd als afgenomen op ${datumTekst(datum)}. Daarna kan hij niet meer worden gewijzigd, wel gedownload.${bank === 'toets' ? ' De opgaven worden drie schooljaren gemarkeerd.' : ''}`, 'Markeren als afgenomen')) return;
         try { await db.markeerAfgenomen(t.id, datum, S.wie); schermToets(t.id, 5); } catch (e) { fout(e); }
       };
-      if ($('#vrijgeven')) $('#vrijgeven').onclick = () => vrijgeven(t, items.filter(i => !i.archief));
       $('#dupliceer').onclick = async () => {
         try {
           const n = await db.nieuweToets({ type: t.type, titel: t.titel + ' (kopie)', soort: t.soort, vak: t.vak, niveau: t.niveau, leerjaar: t.leerjaar, schooljaar: t.schooljaar, periode: t.periode, duur: t.duur, weging: t.weging, voorblad: voorbladVan(t), matrijs: t.matrijs || null, versie: t.versie, taxonomie: t.taxonomie, map_id: t.map_id, aangemaakt_door: S.wie, bijgewerkt_door: S.wie });
@@ -867,27 +887,6 @@
       };
     }
     tekenSamenvatting();
-  }
-
-  async function vrijgeven(t, items) {
-    const v = venster(`<h2>Vrijgeven naar de proefbank</h2>
-      <p>De gekozen opgaven worden <b>verplaatst</b> van de toetsbank naar de proefbank. Ze kunnen daarna <b>nooit meer</b> in een echte toets worden gebruikt. Deze toets blijft in het archief bewaard.</p>
-      ${items.map(i => `<label style="display:block;margin:6px 0"><input type="checkbox" value="${esc(i.opgave.id)}" checked> ${esc(i.opgave.titel)} <span class="sub">${esc(i.opgave.id)}</span></label>`).join('')}
-      <div class="knoppen" style="margin-top:16px;justify-content:flex-end"><button class="knop" data-sluit>Annuleren</button><button class="knop hoofd" id="ok">Vrijgeven</button></div>`);
-    $('#ok', v.el).onclick = async () => {
-      const ids = $$('input:checked', v.el).map(c => c.value); if (!ids.length) return;
-      try {
-        for (const it of items.filter(i => ids.includes(i.opgave.id))) {
-          const d = it.opgave.data;
-          const paden = [...(d.bronnen || []).map(b => b.afbeelding), ...d.vragen.flatMap(q => (q.antwoordmodel?.figuren || []).map(f => f.afbeelding))].filter(Boolean);
-          for (const p of paden) await db.kopieerFiguur(TM_CONFIG.buckets.toets, R.figuurPad(p), TM_CONFIG.buckets.proef);
-        }
-        const n = await db.vrijgeven(t.id, ids, S.wie);
-        S.bank.toets = S.bank.proef = null; ids.forEach(id => S.volledig.delete('toets|' + id));
-        v.sluit(); venster(`<h2>Vrijgegeven</h2><div class="melding goed">${n} opgave(n) staan nu in de proefbank.</div><div class="knoppen"><button class="knop" data-sluit>Sluiten</button></div>`);
-        schermToets(t.id, 5);
-      } catch (e) { fout(e); }
-    };
   }
 
   async function exporteer(t, items, w) {
@@ -959,6 +958,8 @@
       <div class="paneel voorbeeld plak" id="detail"><div class="leeg" style="border:0">Klik op een opgave om hem in examenopmaak te bekijken.</div></div></div>`;
 
     let tekstTreffers = null, aantalTonen = 50, actief = null;
+    const merk = bank === 'toets' ? await markeringen(toets ? toets.id : null).catch(() => new Map()) : new Map();
+    const merkLabel = id => merk.has(id) ? `<span class="lbl w" title="${esc(markeringTekst(merk.get(id)))}">${ik('clock')} gemarkeerd t/m ${merk.get(id).map(x => x.vrij).sort().pop().replace(/^(\d{4})-(\d{4})$/, (a, b, c) => `${b - 1}-${c - 1}`)}</span>` : '';
     const basisFilter = o => (!f.vak || o.vak === f.vak) && (!f.niv || o.niveau.some(x => x.startsWith(f.niv))) && (!f.leerjaar || o.niveau.includes(f.leerjaar));
     const gefilterd = () => {
       const z = (f.zoek || '').toLowerCase();
@@ -1030,7 +1031,7 @@
       const gk = new Set(gekozen.map(g => g.id));
       $('#resultaten').innerHTML = r.length ? `<div class="regels">${r.slice(0, aantalTonen).map(o => `<div class="regel ${actief === o.id ? 'gekozen' : ''}" data-o="${esc(o.id)}">
           <div class="hoofdtekst"><div class="titel">${esc(o.titel)}</div><div class="meta">${esc(o.id)} · ${o.aantal_vragen} vragen · ${esc(o.niveau.join(', '))} · ${esc(o.hoofdstukken.join(', '))}</div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${gk.has(o.id) ? `<span class="lbl in">${ik('check')} in de toets</span>` : ''}${o.flags.filter(x => x !== 'nieuw' && x !== 'toelichting').map(x => labelHtml(o, x, bank)).join('')}</div></div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${gk.has(o.id) ? `<span class="lbl in">${ik('check')} in de toets</span>` : ''}${merkLabel(o.id)}${o.flags.filter(x => x !== 'nieuw' && x !== 'toelichting').map(x => labelHtml(o, x, bank)).join('')}</div></div>
           <span class="punten">${o.totaal_punten}p</span></div>`).join('')}</div>`
         + (r.length > aantalTonen ? `<div style="margin-top:10px"><button class="knop" id="meer">Meer tonen (nog ${r.length - aantalTonen})</button></div>` : '') : '<div class="leeg">Geen opgaven gevonden met deze filters.</div>';
       $$('[data-o]').forEach(k => k.onclick = () => toonDetail(k.dataset.o));
@@ -1047,6 +1048,7 @@
       $('#detail').innerHTML = `<div class="knoppen" style="justify-content:space-between">
           <span style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"><span class="lbl">${esc(o.id)} · ${o.totaal_punten}p</span>${(o.flags || []).filter(x => x !== 'nieuw' && x !== 'toelichting').map(x => labelHtml(o, x, bank)).join('')}</span>
           ${toets ? (inToets ? `<button class="knop" id="uit">${ik('minus')} Uit de toets halen</button>` : lijktOp.length ? '' : `<button class="knop hoofd" id="in">${ik('plus')} Toevoegen aan toets</button>`) : ''}</div>
+        ${merk.has(id) ? `<div class="melding">Gemarkeerd: deze opgave stond in ${markeringTekst(merk.get(id))} Het voorstel kiest hem daarom niet; u kunt hem wel zelf toevoegen.</div>` : ''}
         ${lijktOp.length ? `<div class="melding">Deze opgave lijkt sterk op ${lijktOp.map(v => esc(v.id)).join(', ')}, die al in de toets staat. Twee zulke opgaven komen niet samen in één toets.</div>` : ''}
         ${toets && toets.matrijs && toets.matrijs.aan ? (() => { const g = gerealiseerd(toets, [{ opgave: o, weggelaten: [] }], toets.matrijs); const delen = [...Object.entries(g.cel).flatMap(([r, ks]) => Object.entries(ks).map(([k, p]) => `${esc(rijLabel(r, toets.matrijs.rijen))}${k === 'punten' ? '' : ' · ' + k}: ${getal(p)}p`)), ...Object.entries(g.overig).map(([k, p]) => `buiten de matrijs${k === 'punten' ? '' : ' · ' + k}: ${getal(p)}p`)]; return `<div class="bijdrage"><b>Bijdrage aan de matrijs</b>${delen.map(x => `<div>${x}</div>`).join('')}</div>`; })() : ''}
         <details style="margin:10px 0"><summary class="sub" style="cursor:pointer">Leerdoelen, herkomst en vergelijkbare opgaven</summary>
@@ -1055,7 +1057,7 @@
           ${(o.data.vergelijkbaar || []).length ? `<p class="sub">Vergelijkbaar: ${o.data.vergelijkbaar.slice(0, 5).map(v => `${esc(v.id)} (${komma(v.score.toFixed(2))})`).join(', ')}</p>` : ''}</details>
         <div class="examen">${r.html}</div>
         <details style="margin-top:14px"><summary style="cursor:pointer;color:var(--kl-blauw);font-weight:500">Antwoordmodel</summary><div class="examen">${r.antwoord}</div></details>`;
-      if ($('#in')) $('#in').onclick = async () => { gekozen.push({ id, weggelaten: [] }); await bewaar(); toonDetail(id); };
+      if ($('#in')) $('#in').onclick = async () => { if (merk.has(id) && !await bevestig('Gemarkeerde opgave', `Deze opgave stond in ${markeringTekst(merk.get(id))}<br><br>Toch toevoegen?`, 'Toch toevoegen')) return; gekozen.push({ id, weggelaten: [] }); await bewaar(); toonDetail(id); };
       if ($('#uit')) $('#uit').onclick = async () => { gekozen = gekozen.filter(g => g.id !== id); await bewaar(); toonDetail(id); };
     };
     const bewaar = async () => {

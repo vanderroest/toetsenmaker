@@ -16,7 +16,7 @@
   function voorbereiden(inv) {
     const sleutels = new Map(); const idx = k => { if (!sleutels.has(k)) sleutels.set(k, sleutels.size); return sleutels.get(k); };
     Object.keys(inv.doelen).forEach(idx);
-    const prep = o => ({ id: o.id, bron: o, maxWeg: o.maxWeg ?? Math.max(0, Math.min(Math.floor(o.vragen.length / 2), o.vragen.length - 2)),
+    const prep = o => ({ id: o.id, bron: o, examen: !!o.examen, maxWeg: o.maxWeg ?? Math.max(0, Math.min(Math.floor(o.vragen.length / 2), o.vragen.length - 2)),
       vragen: o.vragen.map(v => ({ nr: v.nr, punten: v.punten, vast: !!v.vast, cellen: v.cellen.map(([k, p]) => [idx(k), p]) })),
       verg: new Map((o.vergelijkbaar || []).map(v => [v.id, v.score])) });
     const kand = inv.kandidaten.map(prep), vast = (inv.vast || []).map(o => ({ ...prep(o), weg: new Set(o.weggelaten || []), vast: true }));
@@ -40,6 +40,7 @@
       for (let i = 0; i < P.n; i++) { const d = R[i] - P.doel[i]; k += P.gewicht[i] * d * d; }
       if (inv.totaal) k += 0.5 * (punten - inv.totaal) ** 2;
       k += 25 * buiten(sel.length, omin, omax) ** 2 + 4 * buiten(vragen, vmin, vmax) ** 2;
+      if (inv.examen != null) k += 30 * (sel.filter(s => s.o.examen).length - inv.examen) ** 2;
       // voorkeur voor minder, grotere opgaven (zoals in echte toetsen): kleine straf per opgave, extra voor opgaven met minder dan 3 vragen
       sel.forEach(s => { k += 0.8; if (s.o.vragen.length - s.weg.size < 3) k += 1.5; });
       return k;
