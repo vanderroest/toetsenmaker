@@ -21,7 +21,24 @@
   // nummers: vraag-nr in opgave -> doorlopend nr in toets
   function hernummer(tekst, map) {
     if (!map) return tekst;
-    return String(tekst || '').replace(/\b(vraag|vragen)\s+(\d+)/gi, (m, w, n) => map[n] ? `${w} ${map[n]}` : m);
+    let s = String(tekst || '').replace(/\b(vraag|vragen)\s+(\d+)/gi, (m, w, n) => map[n] ? `${w} ${map[n]}` : m);
+    // verwijzingen naar figuren/tabellen/bronnen van examenopgaven ('ref') volgen de nummering in de toets
+    if (map.__b) s = s.replace(/\b(informatiebron|figuur|tabel|bron)\s+(\d+)\b/gi, (m, w, n) => {
+      const l = map.__b[(w + ' ' + n).toLowerCase()]; if (!l) return m;
+      return w[0] === w[0].toUpperCase() ? l : l[0].toLowerCase() + l.slice(1);
+    });
+    return s;
+  }
+  // labels van de bronnen (Tabel n / Figuur n, doorlopend in de toets); verwijzingen ('ref') komen in map.__b
+  function bronLabels(d, teller, map) {
+    return (d.bronnen || []).map(b => {
+      if (b.uitwerkbijlage) return '';
+      const soort = b.type === 'tabel' ? 'tabel' : 'figuur';
+      teller[soort] = (teller[soort] || 0) + 1;
+      const label = (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort];
+      if (b.ref && map) { map.__b = map.__b || {}; map.__b[String(b.ref).toLowerCase()] = label; }
+      return label;
+    });
   }
 
   function tabelHtml(b) {
@@ -33,7 +50,7 @@
   function bronHtml(b, opgave, bank, label, map) {
     const titel = b.uitwerkbijlage ? hernummer(b.titel || 'Uitwerkbijlage', map) : (b.titel || '');
     let inhoud;
-    if (b.type === 'tabel') inhoud = tabelHtml(b);
+    if (b.type === 'tabel' && !b.afbeelding) inhoud = tabelHtml(b);
     else {
       const url = figuurUrl(opgave, bank, b.afbeelding);
       inhoud = url ? `<img class="bron-fig" src="${url}" alt="${esc(titel || label)}" loading="lazy" style="max-width:${Math.min(b.breedte || 560, 560)}px">`
@@ -77,17 +94,14 @@
     const nrEind = nr;
 
     const kop = `<h3 class="opg-kop">Opgave${opts.opgaveNr ? ' ' + opts.opgaveNr : ''} <i>${esc(o.titel || d.titel)}</i></h3>`;
+    const labels = bronLabels(d, teller, map);
     const ctx = (d.context || []).map(c => `<p class="ctx">${esc(hernummer(c, map))}</p>`).join('');
     let bronnen = '', bijlage = '';
-    (d.bronnen || []).forEach(b => {
+    (d.bronnen || []).forEach((b, i) => {
       if (b.uitwerkbijlage) {
         const h = bronHtml(b, o, bank, '', map);
         if (opts.bijlageApart) bijlage += h; else bronnen += h;
-      } else {
-        const soort = b.type === 'tabel' ? 'tabel' : 'figuur';
-        teller[soort] = (teller[soort] || 0) + 1;
-        bronnen += bronHtml(b, o, bank, (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort], map);
-      }
+      } else bronnen += bronHtml(b, o, bank, labels[i], map);
     });
     const vragen = d.vragen.map(v => {
       if (weg.has(v.nr)) return tussentekstBlijft(v.tussentekst) ? `<p class="ctx">${esc(hernummer(v.tussentekst, map))}</p>` : '';
@@ -115,5 +129,5 @@
     return { html: `<section class="opgave">${kop}${ctx}${bronnen}${vragen}</section>`, bijlage, antwoord, nrEind, nummers: map };
   }
 
-  window.TM_RENDER = { esc, vast, weglaatRegels, tussentekstBlijft, opgave, figuurUrl, figuurPad, bucketVan, hernummer };
+  window.TM_RENDER = { bronLabels, esc, vast, weglaatRegels, tussentekstBlijft, opgave, figuurUrl, figuurPad, bucketVan, hernummer };
 })();

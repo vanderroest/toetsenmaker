@@ -57,7 +57,7 @@
   async function bron(b, label, o, bank, map) {
     const titel = b.uitwerkbijlage ? R.hernummer(b.titel || 'Uitwerkbijlage', map) : (b.titel || '');
     const uit = [P([new D.TextRun({ text: label ? label + '  ' : '', font: F, size: 20, bold: true }), new D.TextRun({ text: titel, font: F, size: 20, bold: true })], { keepNext: true, before: 120, after: 60 })];
-    if (b.type === 'tabel') { uit.push(tabel(b)); uit.push(P('', { after: 60 })); }
+    if (b.type === 'tabel' && !b.afbeelding) { uit.push(tabel(b)); uit.push(P('', { after: 60 })); }
     else {
       const url = R.figuurUrl(o, bank, b.afbeelding);
       const p = url && await plaatje(url, b.breedte, b.hoogte);
@@ -138,6 +138,7 @@
       const { opgave: o, bank, weggelaten } = items[i];
       const d = o.data; const weg = new Set(weggelaten || []);
       const map = {}; d.vragen.forEach(v => { if (!weg.has(v.nr)) map[v.nr] = nr++; });
+      const labels = R.bronLabels(d, teller, map);
       body.push(P([new D.TextRun({ text: `Opgave ${i + 1}  `, font: F, size: 26, bold: true }), new D.TextRun({ text: o.titel, font: F, size: 26, bold: true, italics: true })], { pageBreak: true, before: 0, after: 120, keepNext: true }));
       (d.context || []).forEach(c => body.push(P(R.hernummer(c, map), { indent: { left: 1000 } })));
       // bronnen (tabellen en figuren) gaan naar het bronnenboekje achter de toets
@@ -145,10 +146,9 @@
       if (eigen.length) {
         bronnen.push(P([new D.TextRun({ text: `Opgave ${i + 1}  `, font: F, size: 24, bold: true }), new D.TextRun({ text: o.titel, font: F, size: 24, bold: true, italics: true })], { before: bronnen.length ? 360 : 0, after: 120, keepNext: true }));
       }
-      for (const b of d.bronnen || []) {
+      for (const [bi, b] of (d.bronnen || []).entries()) {
         if (b.uitwerkbijlage) { bijlage.push(...await bron(b, '', o, bank, map)); continue; }
-        const soort = b.type === 'tabel' ? 'tabel' : 'figuur'; teller[soort]++;
-        bronnen.push(...await bron(b, (soort === 'tabel' ? 'Tabel ' : 'Figuur ') + teller[soort], o, bank, map));
+        bronnen.push(...await bron(b, labels[bi], o, bank, map));
       }
       for (const v of d.vragen) {
         if (weg.has(v.nr)) { if (R.tussentekstBlijft(v.tussentekst)) body.push(P(R.hernummer(v.tussentekst, map), { indent: { left: 1000 }, before: 80 })); continue; }
