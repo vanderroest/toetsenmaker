@@ -725,9 +725,9 @@
         <label class="veld">Begintijd<input type="time" id="vb_begin" value="${esc(vb.begintijd || '')}" ${dis}></label>
         <label class="veld">Eindtijd (begintijd + duur)<input type="time" id="vb_eind" value="${esc(vb.eindtijd || '')}" readonly tabindex="-1" style="background:#f3f5f4"></label>
         ${veld('weging', 'Wegingsfactor (optioneel)', 'text', 'placeholder="bijv. 3 of 15%" maxlength="20"')}
-        <label class="veld" style="justify-content:flex-end"><span style="font-size:13px;color:var(--tekst-2)">Versies</span><span style="font-size:14px;padding:8px 0"><input type="checkbox" id="vb_versieB" ${vb.versieB ? 'checked' : ''} ${dis}> Ook versie B maken (dezelfde opgaven in omgekeerde volgorde)</span></label>${sel('taxonomie', 'Taxonomie achter de punten', [['geen', 'geen'], ['RTTI', 'RTTI'], ['OBIT', 'OBIT']])}
+        <label class="veld" style="justify-content:flex-end"><span style="font-size:13px;color:var(--tekst-2)">Versies</span><span style="font-size:14px;padding:8px 0;display:flex;gap:8px;align-items:flex-start;color:var(--tekst)"><input type="checkbox" id="vb_versieB" style="width:auto;margin-top:3px" ${vb.versieB ? 'checked' : ''} ${dis}><span>Ook versie B maken (dezelfde opgaven in omgekeerde volgorde)</span></span></label>${sel('taxonomie', 'Taxonomie achter de punten', [['geen', 'geen'], ['RTTI', 'RTTI'], ['OBIT', 'OBIT']])}
         ${sel('map_id', 'Map', [['', '(geen map)'], ...mappen.map(m => [m.id, m.naam])])}
-        <div class="veld" style="font-size:13px;color:var(--tekst-2)">Status<span style="padding:9px 0"><span class="status ${t.status}">${STATUS[t.status]}</span> <a href="#/toets/${t.id}?stap=5" style="font-size:13px;margin-left:6px">wijzigen bij stap 5</a></span></div></div>
+        <div class="veld" style="font-size:13px;color:var(--tekst-2);display:flex;flex-direction:column;gap:5px">Status<span style="padding:9px 0"><span class="status ${t.status}">${STATUS[t.status]}</span> <a href="#/toets/${t.id}?stap=5" style="font-size:13px;margin-left:6px">wijzigen bij stap 5</a></span></div></div>
         <h2 style="margin-top:22px">Hulpmiddelen en papier (voorblad)</h2>
         <div class="raster">
           <label class="veld">Papier<input id="vb_papier" value="${esc(vb.papier)}" placeholder="bijv. lijntjespapier" ${dis}></label>
@@ -1198,6 +1198,7 @@
       $$('.ldrij', el).forEach(r => { const ok = !z || r.dataset.z.includes(z); r.classList.toggle('verborgen', !ok); if (ok) n++; });
       $$('.ldhf', el).forEach(h => h.classList.toggle('verborgen', !!z && !$$('.ldrij:not(.verborgen)', h).length));
       $$('.ldboek', el).forEach(d => { const heeft = $$('.ldrij:not(.verborgen)', d).length; d.classList.toggle('verborgen', !!z && !heeft); d.open = !!z && heeft > 0; });
+      $$('.ldgroep', el).forEach(h => { let x = h.nextElementSibling, zicht = false; while (x && x.classList.contains('ldboek')) { if (!x.classList.contains('verborgen')) zicht = true; x = x.nextElementSibling; } h.classList.toggle('verborgen', !zicht); });
       $('#ldGeen').classList.toggle('verborgen', !z || n > 0);
     };
   }
