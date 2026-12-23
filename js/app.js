@@ -18,7 +18,7 @@
   const LEERJAREN = ['klas 1', 'klas 2', 'klas 3', 'havo 4', 'havo 5', 'vwo 4', 'vwo 5', 'vwo 6'];
   const BOVENBOUW = LEERJAREN.filter(x => !x.startsWith('klas'));
   const FLAGTEKST = {
-    figuur_ontbreekt: 'figuur ontbreekt', staat_in_adapt: 'staat in Adapt', examenopgave: 'examenopgave', antwoordmodel_gecorrigeerd: 'antwoordmodel gecorrigeerd',
+    figuur_ontbreekt: 'figuur ontbreekt', staat_in_adapt: 'staat in Adapt', examenopgave: 'examenopgave', examenstijl: 'examenstijl', antwoordmodel_gecorrigeerd: 'antwoordmodel gecorrigeerd',
     controle_gewenst: 'controle gewenst', puntentelling_aangepast: 'puntentelling aangepast', vraag_gereconstrueerd: 'vraag gereconstrueerd',
     toelichting: 'toelichting', dubbel: 'vrijwel gelijk aan andere opgave', lijkt_sterk: 'lijkt op andere opgave', nieuw: 'nieuw'
   };
@@ -113,9 +113,12 @@
     const per = {};
     lds.forEach(c => { const l = S.leerdoelen.get(c); if (l && l.lesbrief_code) (per[l.lesbrief_code] = per[l.lesbrief_code] || new Set()).add('H' + l.hoofdstuk); });
     const t = Object.entries(per).map(([lb, hs]) => `${lesbriefTitel(lb)} ${[...hs].sort().join(', ')}`).join(' · ');
-    return (examen(o) ? 'Examenopgave · ' : '') + (t || o.id);
+    return (examen(o) ? 'Examenopgave · ' : stijl(o) ? 'Examenstijl · ' : '') + (t || o.id);
   }
-  const examen = o => (o.flags || []).includes('examenopgave');
+  const examen = o => (o.flags || []).includes('examenopgave');       // uit een centraal examen
+  const stijl = o => (o.flags || []).includes('examenstijl');         // zelf gemaakt in de stijl van het examen
+  const examenniveau = o => examen(o) || stijl(o);
+  const soortFilter = (soort, o) => !soort || ({ beide: examenniveau(o), examen: examen(o), stijl: stijl(o), geen: !examenniveau(o) })[soort];
   const opgaveNaam = id => { for (const b of ['toets', 'proef']) { const r = (S.bank[b] || []).find(y => y.id === id); if (r) return `"${r.titel}"`; } const v = [...S.volledig.values()].find(o => o.id === id); return v ? `"${v.titel}"` : id; };
   // korte melding onderaan met eventueel een knop (bijv. ongedaan maken)
   function toast(tekst, knop, actie) {
@@ -195,7 +198,7 @@
     const actief = toetsen.filter(t => !ARCHIEF.includes(t.status));
     const mijn = actief.filter(t => S.wie && (t.bijgewerkt_door === S.wie || t.aangemaakt_door === S.wie)).slice(0, 6);
     const recent = actief.filter(t => !mijn.includes(t)).slice(0, 6);
-    const nEx = lt.filter(examen).length;
+    const nEx = lt.filter(examen).length, nSt = lt.filter(stijl).length;
     const blok = (titel, lijst, leeg) => `<h2 style="font-size:17px;font-weight:500;color:var(--kl-blauw);margin:0 0 12px">${titel}</h2>
         ${lijst.length ? `<div class="kaarten">${lijst.map(kaartToets).join('')}</div>` : `<div class="leeg" style="padding:20px">${leeg}</div>`}`;
     el.innerHTML = `<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start">
@@ -206,9 +209,9 @@
         <div class="regel" data-ga="#/bank/toets"><span class="banklabel toets">${ik('lock')} Toetsbank</span><span class="hoofdtekst"></span><b>${lt.length}</b></div>
         <div class="regel" data-ga="#/bank/proef"><span class="banklabel proef">${ik('pencil')} Proefbank</span><span class="hoofdtekst"></span><b>${lp.length}</b></div>
         <p class="sub" style="margin-top:12px">${S.lesbrieven.length} lesbrieven · <a href="#/leerdoelen">${S.leerdoelen.size} leerdoelen</a></p></div>
-        ${nEx ? `<div class="paneel"><h2>Examenopgaven</h2><p class="sub" style="margin-top:0">De toetsbank bevat ${nEx} opgaven uit de centrale examens van havo en vwo, met bronnen en correctievoorschrift.</p>
+        ${nEx || nSt ? `<div class="paneel"><h2>Examenopgaven</h2><p class="sub" style="margin-top:0">De toetsbank bevat ${[nEx ? `${nEx} opgaven uit de centrale examens van havo en vwo` : '', nSt ? `${nSt} zelf ontwikkelde opgaven in examenstijl` : ''].filter(Boolean).join(' en ')}, met bronnen, uitwerkbijlagen en antwoordmodel.</p>
           <button class="knop" id="naarEx">${ik('certificate')} Bekijk examenopgaven</button></div>` : ''}</div></div>`;
-    if ($('#naarEx')) $('#naarEx').onclick = () => { S.filters.toets = { soort: 'examen' }; location.hash = '#/bank/toets'; };
+    if ($('#naarEx')) $('#naarEx').onclick = () => { S.filters.toets = { soort: 'beide' }; location.hash = '#/bank/toets'; };
     $$('[data-ga]', el).forEach(r => r.onclick = () => { location.hash = r.dataset.ga; });
   }
   function kaartToets(t) {
@@ -397,7 +400,7 @@
   // een opgave omzetten naar punten per matrijscel
   function voorstelVorm(t, o, id) {
     const m = t.matrijs, rows = new Set(m.rijlijst || []), regels = R.weglaatRegels(o.data);
-    return { id: id || o.id, examen: (o.flags || []).includes('examenopgave'), vergelijkbaar: (o.data && o.data.vergelijkbaar) || [], maxWeg: regels.maxWeg, vragen: o.data.vragen.map(v => {
+    return { id: id || o.id, examen: examenniveau(o), vergelijkbaar: (o.data && o.data.vergelijkbaar) || [], maxWeg: regels.maxWeg, vragen: o.data.vragen.map(v => {
       const kol = vraagKolom(t, v), rs = vraagRijen(v, m.rijen);
       return { nr: v.nr, punten: v.punten, vast: regels.vast.has(v.nr), cellen: rs.length ? rs.map(r => [(rows.has(r) ? r : 'overig') + '|' + kol, v.punten / rs.length]) : [['overig|' + kol, v.punten]] };
     }) };
@@ -473,7 +476,7 @@
         <div class="raster" style="grid-template-columns:repeat(2,minmax(0,1fr))">
           <div class="veld">Aantal opgaven (optioneel)<div>van ${nr('omin', 'min')} tot ${nr('omax', 'max')}</div></div>
           <div class="veld">Aantal vragen (optioneel)<div>van ${nr('vmin', 'min')} tot ${nr('vmax', 'max')}</div></div>
-          <div class="veld">Aantal examenopgaven (optioneel)<div><input type="number" min="0" step="1" id="o_examen" value="${esc(opt.examen)}" placeholder="vrij" style="width:90px"> <span class="sub">opgaven uit een centraal examen; leeg = geen voorkeur, 0 = geen</span></div></div></div>
+          <div class="veld">Aantal examenopgaven (optioneel)<div><input type="number" min="0" step="1" id="o_examen" value="${esc(opt.examen)}" placeholder="vrij" style="width:90px"> <span class="sub">uit een centraal examen of in examenstijl; leeg = geen voorkeur, 0 = geen</span></div></div></div>
         <div style="margin-top:10px">
           ${cb('losse', 'Losse vragen mogen worden weggelaten (een opgave houdt altijd minimaal twee vragen)')}
           ${cb('recent', 'Geen opgaven die dit of vorig schooljaar al in een andere ' + (t.type === 'toets' ? 'toets' : 'proeftoets') + ' staan')}
@@ -1031,7 +1034,7 @@
         <label style="display:block;margin-top:6px;font-size:13px"><input type="checkbox" id="f_tekst" ${f.tekst ? 'checked' : ''}> ook in de opgavetekst zoeken</label></div>
         <div class="groep"><b>Boekjes</b><div class="boom" id="boom"></div></div>
         <div class="groep"><b>Leerjaar</b><select id="f_leerjaar"></select></div>
-        <div class="groep"><b>Soort opgave</b><select id="f_soort"><option value="">Alle opgaven</option><option value="examen" ${f.soort === 'examen' ? 'selected' : ''}>Alleen examenopgaven</option><option value="geen" ${f.soort === 'geen' ? 'selected' : ''}>Geen examenopgaven</option></select></div>
+        <div class="groep"><b>Soort opgave</b><select id="f_soort"><option value="">Alle opgaven</option>${[['beide', 'Examenopgaven en examenstijl'], ['examen', 'Alleen centrale examens'], ['stijl', 'Alleen examenstijl (zelf ontwikkeld)'], ['geen', 'Geen examenopgaven of examenstijl']].map(([v, t]) => `<option value="${v}" ${f.soort === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div class="groep"><b>Punten</b><select id="f_punten"><option value="">Alle</option>${[['k', 'tot en met 6'], ['m', '7 tot en met 10'], ['g', '11 of meer']].map(([k, v]) => `<option value="${k}" ${f.punten === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="groep"><b>Label</b><select id="f_label"><option value="">Alle opgaven</option>${Object.entries(FLAGTEKST).filter(([k]) => k !== 'nieuw').map(([k, v]) => `<option value="${k}" ${f.label === k ? 'selected' : ''}>${v}</option>`).join('')}<option value="-figuur_ontbreekt" ${f.label === '-figuur_ontbreekt' ? 'selected' : ''}>zonder ontbrekende figuur</option></select></div>
         <button class="knop klein" id="f_wis">${ik('filter-off')} Filters wissen</button></div>
@@ -1047,7 +1050,7 @@
       const z = (f.zoek || '').toLowerCase();
       const pt = o => !f.punten || (f.punten === 'k' ? o.totaal_punten <= 6 : f.punten === 'm' ? o.totaal_punten >= 7 && o.totaal_punten <= 10 : o.totaal_punten >= 11);
       const jaar = o => { const m = /(\d{4}), tijdvak (\d)/.exec(o.herkomst || ''); return m ? +m[1] * 10 + +m[2] : 0; };
-      const r = lijst.filter(o => basisFilter(o) && pt(o) && (!f.soort || (f.soort === 'examen') === examen(o)) && (!f.lesbrief || o.lesbrieven.includes(f.lesbrief)) && (!f.hoofdstuk || o.hoofdstukken.includes(f.hoofdstuk)) &&
+      const r = lijst.filter(o => basisFilter(o) && pt(o) && soortFilter(f.soort, o) && (!f.lesbrief || o.lesbrieven.includes(f.lesbrief)) && (!f.hoofdstuk || o.hoofdstukken.includes(f.hoofdstuk)) &&
         (!f.leerdoel || o.leerdoelen.includes(f.leerdoel)) &&
         (!f.label || (f.label[0] === '-' ? !o.flags.includes(f.label.slice(1)) : o.flags.includes(f.label))) &&
         (tekstTreffers ? tekstTreffers.has(o.id) : (!z || o.titel.toLowerCase().includes(z) || o.id.toLowerCase().includes(z) || (o.herkomst || '').toLowerCase().includes(z))));

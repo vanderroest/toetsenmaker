@@ -7,6 +7,9 @@
 
   function runs(tekst, o = {}) {
     const uit = [];
+    // harde regeleinden worden een nieuwe regel binnen dezelfde alinea
+    const delen = String(R.vast(tekst)).split(/\s*\n\s*/);
+    if (delen.length > 1) return delen.flatMap((d, i) => [...(i ? [new D.TextRun({ text: '', break: 1 })] : []), ...runs(d, o)]);
     R.vast(tekst).split(/(<sup>.*?<\/sup>|<sub>.*?<\/sub>|\*[^*\n]+\*)/).forEach(deel => {
       if (!deel) return;
       let m;
@@ -161,7 +164,7 @@
         if (am.voorbeeld) antwoord.push(P(R.hernummer(am.voorbeeld, map), { indent: { left: 400 } }));
         (am.stappen || []).forEach(s => antwoord.push(new D.Paragraph({
           tabStops: [{ type: D.TabStopType.RIGHT, position: W }], indent: { left: 700, hanging: 300 }, spacing: { after: 60 },
-          children: [new D.TextRun({ text: '•  ', font: F, size: 21 }), ...runs(R.hernummer(s.tekst, map)), new D.TextRun({ text: `\t${s.p}`, font: F, size: 21 })] })));
+          children: [new D.TextRun({ text: '•  ', font: F, size: 21 }), ...runs(R.hernummer(R.stap(s.tekst), map)), new D.TextRun({ text: `\t${s.p}`, font: F, size: 21 })] })));
         for (const f of am.figuren || []) { const u = R.figuurUrl(o, bank, f.afbeelding); const p = u && await plaatje(u, f.breedte, f.hoogte, 480); if (p) antwoord.push(p); }
         if (am.opmerking) antwoord.push(P('Opmerking: ' + R.hernummer(am.opmerking, map), { italics: true, indent: { left: 400 } }));
       }

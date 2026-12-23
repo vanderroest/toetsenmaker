@@ -8,7 +8,7 @@ Webapplicatie waarmee de sectie economie/bedrijfseconomie toetsen en proeftoetse
 
 ## Fase 1 (deze versie)
 - Toetsen en proeftoetsen maken, ordenen in mappen, dupliceren, archiveren.
-- Vraagbank doorzoeken op vak, leerjaar, lesbrief, hoofdstuk, leerdoel en label; opgaven in examenopmaak bekijken met antwoordmodel.
+- Vraagbank doorzoeken op vak, leerjaar, lesbrief, hoofdstuk, leerdoel, label en soort opgave (centraal examen of examenstijl); opgaven in examenopmaak bekijken met antwoordmodel.
 - Opgaven aan een toets toevoegen, volgorde wijzigen, losse vragen weglaten (minimaal twee per opgave), dubbelingswaarschuwing.
 - Word-export: toets (met voorblad), uitwerkbijlage, antwoordmodel en toetsmatrijs.
 - Markeren als afgenomen; vrijgeven van toetsopgaven naar de proefbank (eenrichtingsverkeer).
