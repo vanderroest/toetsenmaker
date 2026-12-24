@@ -46,8 +46,10 @@
     return { json, figuren };
   }
 
-  /** Analyseert de bestanden en geeft een plan terug (nog niets opgeslagen). */
-  function analyseer({ json, figuren }) {
+  /** Analyseert de bestanden en geeft een plan terug (nog niets opgeslagen).
+   *  aanwezig = wat er al in de database staat: { leerdoelen: Map, figuren: { toets: Map(pad → grootte), proef: Map } } */
+  function analyseer({ json, figuren }, aanwezig = {}) {
+    const inDb = f => aanwezig.figuren && aanwezig.figuren[f.bank] ? aanwezig.figuren[f.bank].get(f.pad.replace(/^figuren\//, '')) : undefined;
     const leerdoelen = new Map(), opgaven = { toets: new Map(), proef: new Map() }, lesbriefTitels = new Map();
     const fouten = [], waarschuwingen = [];
     for (const { naam, tekst } of json) {
@@ -64,7 +66,7 @@
       for (const bank of ['toets', 'proef'])
         (d['opgaven_' + bank] || []).forEach(o => opgaven[bank].set(o.id, { ...o, _lesbrief: d.lesbrief, _bestand: naam }));
     }
-    const bekend = new Set(leerdoelen.keys());
+    const bekend = new Set([...leerdoelen.keys(), ...(aanwezig.leerdoelen ? aanwezig.leerdoelen.keys() : [])]);
     for (const id of opgaven.toets.keys()) if (opgaven.proef.has(id)) fouten.push(`${id} staat in beide banken`);
     for (const bank of ['toets', 'proef'])
       for (const o of opgaven[bank].values()) { const f = valideer(o, bank, bekend); if (f.length) fouten.push(`${o._bestand} · ${o.id}: ${f.join('; ')}`); }
@@ -98,9 +100,11 @@
       const refs = [...(o.bronnen || []).map(b => b.afbeelding), ...o.vragen.flatMap(v => (v.antwoordmodel?.figuren || []).map(f => f.afbeelding))].filter(Boolean);
       refs.forEach(r => nodigFig.push({ bank, pad: r }));
     }
-    const ontbrekend = nodigFig.filter(f => !figuren.has(f.pad));
+    const ontbrekend = nodigFig.filter(f => !figuren.has(f.pad) && inDb(f) === undefined);
     if (ontbrekend.length) waarschuwingen.push(`${ontbrekend.length} figuren zijn niet bij de gekozen bestanden gevonden (map "figuren"); die opgaven tonen dan "figuur ontbreekt".`);
-    return { leerdoelen: [...leerdoelen.values()], opgaven, lesbrieven, hoofdstukken: hfLijst, figuren, nodigFig: nodigFig.filter(f => figuren.has(f.pad)), fouten, waarschuwingen };
+    if (!opgaven.toets.size && !opgaven.proef.size && !leerdoelen.size) fouten.push('In de gekozen bestanden zijn geen opgaven of leerdoelen gevonden.');
+    return { leerdoelen: [...leerdoelen.values()], opgaven, lesbrieven, hoofdstukken: hfLijst, figuren, aantalFig: nodigFig.length,
+      nodigFig: nodigFig.filter(f => figuren.has(f.pad) && figuren.get(f.pad).size !== inDb(f)), fouten, waarschuwingen };
   }
 
   function opgaveRij(o, wie) {
@@ -117,10 +121,17 @@
 
   async function voerUit(plan, wie, voortgang) {
     const db = window.TM_DB;
-    const bekendeLesbrieven = new Set(plan.lesbrieven.map(l => l.code));
-    voortgang('Lesbrieven en hoofdstukken opslaan…', 0);
-    await db.upsert('lesbrieven', plan.lesbrieven);
-    await db.upsert('hoofdstukken', plan.hoofdstukken, 'lesbrief_code,nummer');
+        voortgang('Lesbrieven en hoofdstukken opslaan…', 0);
+    // een gedeeltelijke import mag de bestaande volgorde en niveaus niet veranderen
+    const [oudeLb, oudeHf] = await Promise.all([db.lesbrieven(), db.hoofdstukken()]);
+    const lbVan = new Map(oudeLb.map(l => [l.code, l]));
+    let volg = Math.max(-1, ...oudeLb.map(l => l.volgorde || 0));
+    const samen = (a, b) => [...new Set([...(a || []), ...(b || [])])].sort();
+    await db.upsert('lesbrieven', plan.lesbrieven.map(l => { const o = lbVan.get(l.code);
+      return { ...l, volgorde: o ? o.volgorde : ++volg, niveaus: samen(o && o.niveaus, l.niveaus), leerjaren: samen(o && o.leerjaren, l.leerjaren) }; }));
+    const hf = new Map([...oudeHf, ...plan.hoofdstukken].map(h => [h.lesbrief_code + '|' + h.nummer, { lesbrief_code: h.lesbrief_code, nummer: String(h.nummer) }]));
+    await db.upsert('hoofdstukken', [...hf.values()].sort((a, b) => a.lesbrief_code.localeCompare(b.lesbrief_code) || a.nummer.localeCompare(b.nummer, 'nl', { numeric: true })).map((h, i) => ({ ...h, volgorde: i })), 'lesbrief_code,nummer');
+    const bekendeLesbrieven = new Set([...lbVan.keys(), ...plan.lesbrieven.map(l => l.code)]);
     voortgang('Leerdoelen opslaan…', 0.05);
     await db.upsert('leerdoelen', plan.leerdoelen.map(l => ({
       code: l.code, soort: l.soort, omschrijving: l.omschrijving, bron: l.bron || null,
@@ -128,10 +139,14 @@
       hoofdstuk: l.hoofdstuk == null ? null : String(l.hoofdstuk), begrippen: l.begrippen || null, versie: l.versie || null
     })));
     let n = 0; const totaal = plan.nodigFig.length;
-    for (const f of plan.nodigFig) {
-      await db.uploadFiguur(C.buckets[f.bank], f.pad.replace(/^figuren\//, ''), plan.figuren.get(f.pad));
-      if (++n % 5 === 0 || n === totaal) voortgang(`Figuren uploaden: ${n} van ${totaal}`, 0.1 + 0.5 * n / Math.max(totaal, 1));
-    }
+    // vier figuren tegelijk uploaden
+    const rij = [...plan.nodigFig];
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      for (let f; (f = rij.shift());) {
+        await db.uploadFiguur(C.buckets[f.bank], f.pad.replace(/^figuren\//, ''), plan.figuren.get(f.pad));
+        if (++n % 5 === 0 || n === totaal) voortgang(`Figuren uploaden: ${n} van ${totaal}`, 0.1 + 0.5 * n / Math.max(totaal, 1));
+      }
+    }));
     for (const bank of ['toets', 'proef']) {
       const rijen = [...plan.opgaven[bank].values()].map(o => opgaveRij(o, wie));
       for (let i = 0; i < rijen.length; i += 200) {

@@ -75,8 +75,23 @@
       async verwijderMap(id) { ok(await sb.from('mappen').delete().eq('id', id)); },
       async log(wie, actie, object, details) { await sb.from('logboek').insert({ wie, actie, object, details }); },
       logboek: async () => ok(await sb.from('logboek').select('*').order('op', { ascending: false }).limit(200)),
+      // figuren die al in de opslag staan: pad → grootte in bytes
+      async figurenLijst(bank) {
+        const bucket = sb.storage.from(C.buckets[bank]), uit = new Map();
+        const lees = async map => {
+          const sub = [];
+          for (let offset = 0; ; offset += 1000) {
+            const deel = ok(await bucket.list(map, { limit: 1000, offset }));
+            deel.forEach(x => { const pad = map ? `${map}/${x.name}` : x.name; if (x.id) uit.set(pad, x.metadata ? x.metadata.size : null); else sub.push(pad); });
+            if (deel.length < 1000) break;
+          }
+          await Promise.all(sub.map(lees));
+        };
+        await lees('');
+        return uit;
+      },
       async uploadFiguur(bucket, pad, bestand) {
-        ok(await sb.storage.from(bucket).upload(pad, bestand, { upsert: true, contentType: 'image/png', cacheControl: '31536000' }));
+        ok(await sb.storage.from(bucket).upload(pad, bestand, { upsert: true, contentType: 'image/png', cacheControl: '86400' }));
       },
       async kopieerFiguur(vanBucket, pad, naarBucket) {
         const { error } = await sb.storage.from(vanBucket).copy(pad, pad, { destinationBucket: naarBucket });

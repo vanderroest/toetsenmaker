@@ -2,7 +2,7 @@
 window.TM_DB_MOCK = function () {
   const T = { instellingen: [{ sleutel: 'drempel_dubbel', waarde: 0.8 }, { sleutel: 'drempel_lijkt', waarde: 0.55 }, { sleutel: 'minuten_per_punt', waarde: 2 }],
     lesbrieven: [], hoofdstukken: [], leerdoelen: [], opgaven_toets: [], opgaven_proef: [], opgave_versies: [], mappen: [], sjablonen: [], toetsen: [], toets_opgaven: [], logboek: [] };
-  const fig = new Map();
+  const fig = new Map(), maat = new Map();
   const uuid = () => crypto.randomUUID();
   const key = { lesbrieven: r => r.code, leerdoelen: r => r.code, opgaven_toets: r => r.id, opgaven_proef: r => r.id, hoofdstukken: r => r.lesbrief_code + '|' + r.nummer, instellingen: r => r.sleutel };
   const kopie = x => JSON.parse(JSON.stringify(x));
@@ -70,7 +70,8 @@ window.TM_DB_MOCK = function () {
     async verwijderMap(id) { T.mappen = T.mappen.filter(m => m.id !== id); T.toetsen.forEach(t => { if (t.map_id === id) t.map_id = null; }); },
     async log(wie, actie, object, details) { T.logboek.unshift({ op: new Date().toISOString(), wie, actie, object, details }); },
     async logboek() { return kopie(T.logboek); },
-    async uploadFiguur(bucket, pad, bestand) { fig.set(bucket + '/' + pad, URL.createObjectURL(bestand)); },
+    async uploadFiguur(bucket, pad, bestand) { fig.set(bucket + '/' + pad, URL.createObjectURL(bestand)); maat.set(bucket + '/' + pad, bestand.size); },
+    async figurenLijst(bank) { const p = 'tm-' + bank + '/'; return new Map([...maat].filter(([k]) => k.startsWith(p)).map(([k, v]) => [k.slice(p.length), v])); },
     async kopieerFiguur(van, pad, naar) { if (fig.has(van + '/' + pad)) fig.set(naar + '/' + pad, fig.get(van + '/' + pad)); },
     figuurUrl: (bucket, pad) => fig.get(bucket + '/' + pad) || `data:,ontbreekt`,
     _T: T
